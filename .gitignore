@@ -1,0 +1,29 @@
+# Dependencies and local build output
+node_modules/
+test/.build/
+test/.output/
+test/.cache/
+coverage/
+*.tgz
+*.log
+
+# Local one-off debugging artifacts
+/test/ad-hoc.mjs
+/test/out-native.txt
+
+# Private maintainer documents and local evidence must never be published
+docs/HANDOFF.md
+docs/real-dsh-verification-2026-12-18.md
+docs/private/
+evidence/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local environment overrides
+.env
+.env.*

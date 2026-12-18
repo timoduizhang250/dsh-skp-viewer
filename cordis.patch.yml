@@ -1,0 +1,5 @@
+# dsh-skp-viewer bundle patch: one host row; the browser half is declared by
+# package.json -> dsh.client and served by DSH's own client module carrier.
+- insert:
+    - id: skp-viewer
+      name: dsh-skp-viewer

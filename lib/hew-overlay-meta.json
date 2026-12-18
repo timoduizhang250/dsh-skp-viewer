@@ -1,0 +1,14 @@
+{
+  "version": "1.5.2-zh-CN.1",
+  "locale": "zh-CN",
+  "source": "bundled i18n/hew",
+  "enMessages": 3085,
+  "zhMessages": 3085,
+  "staticMessages": 2419,
+  "dynamicMessages": 615,
+  "dynamicVariants": 762,
+  "skipped": 0,
+  "skippedSamples": [],
+  "scriptBytes": 342967,
+  "builtAt": "2026-12-18T15:40:28.919Z"
+}

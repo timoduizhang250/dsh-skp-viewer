@@ -1,0 +1,81 @@
+{
+  "name": "dsh-skp-viewer",
+  "version": "0.4.0",
+  "license": "AGPL-3.0-only",
+  "author": "timoduizhang250",
+  "homepage": "https://github.com/timoduizhang250/dsh-skp-viewer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/timoduizhang250/dsh-skp-viewer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/timoduizhang250/dsh-skp-viewer/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "sketchup",
+    "skp",
+    "hew",
+    "viewer"
+  ],
+  "type": "module",
+  "description": "SketchUp .skp viewer for the DSH sidebar plus a managed Hew panel: embedded Hew 1.5.2, floating Simplified Chinese overlay, and official Hew updater.",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib/client.js",
+    "lib/hew-host.js",
+    "lib/hew-overlay.js",
+    "lib/hew-overlay-meta.json",
+    "vendor/hew/win-x64/hew.exe",
+    "vendor/hew/win-x64/hew-cli.exe",
+    "vendor/hew/win-x64/LICENSE",
+    "vendor/hew/win-x64/LICENSE-EXCEPTION",
+    "vendor/7zip/7z.exe",
+    "vendor/7zip/7z.dll",
+    "vendor/7zip/License.txt",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "licenses",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/analyze.test.mjs test/bundle.test.mjs test/hew-host.test.mjs",
+    "harness:build": "esbuild test/harness.tsx --bundle --format=iife --platform=browser --target=es2022 --jsx=transform --jsx-factory=React.createElement --jsx-fragment=React.Fragment --define:process.env.NODE_ENV='\"production\"' --outfile=test/.build/harness.js --log-level=warning",
+    "test:visual": "node test/visual-test.mjs"
+  },
+  "dependencies": {
+    "openskp": "1.11.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

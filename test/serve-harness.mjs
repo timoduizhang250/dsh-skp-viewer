@@ -1,0 +1,54 @@
+// Local-only browser harness for the SKP viewer client. Not part of the plugin bundle.
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const port = Number(process.env.SKP_HARNESS_PORT || 48231);
+const fixtures = path.join(here, 'fixtures');
+const samples = {
+  'Tidewatch_Cottage.hew-export.skp': path.join(fixtures, 'benchmark', 'hew', 'Tidewatch_Cottage.skp'),
+  'Tidewatch_Cottage.su-native.skp': path.join(fixtures, 'benchmark', 'sketchup', 'Tidewatch_Cottage.skp'),
+  'uv-probe.skp': path.join(fixtures, 'phase1', 'uv-probe-skp2020.skp'),
+  'uv-probe-2020.skp': path.join(fixtures, 'phase1', 'uv-probe-default.skp'),
+};
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.skp': 'application/octet-stream', '.png': 'image/png' };
+
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      res.writeHead(200, { 'content-type': types['.html'] });
+      res.end(await readFile(path.join(here, 'harness.html')));
+      return;
+    }
+    if (url.pathname === '/harness.js') {
+      res.writeHead(200, { 'content-type': types['.js'], 'cache-control': 'no-store' });
+      res.end(await readFile(path.join(here, '.build', 'harness.js')));
+      return;
+    }
+    if (url.pathname === '/client.js') {
+      res.writeHead(200, { 'content-type': types['.js'], 'cache-control': 'no-store' });
+      res.end(await readFile(path.join(root, 'lib', 'client.js')));
+      return;
+    }
+    if (url.pathname.startsWith('/samples/')) {
+      const name = decodeURIComponent(url.pathname.slice('/samples/'.length));
+      const file = samples[name];
+      if (!file || !existsSync(file)) { res.writeHead(404); res.end('sample not found'); return; }
+      res.writeHead(200, { 'content-type': types['.skp'], 'content-length': (await import('node:fs')).statSync(file).size });
+      res.end(await readFile(file));
+      return;
+    }
+    res.writeHead(404);
+    res.end('not found');
+  } catch (err) {
+    res.writeHead(500);
+    res.end(String(err && err.stack ? err.stack : err));
+  }
+});
+server.listen(port, '127.0.0.1', () => console.log(`skp harness http://127.0.0.1:${port}/`));

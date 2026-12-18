@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SKP Viewer Harness</title>
+    <style>
+      html, body, #app { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+      body { background: #11161c; color: #e6edf3; font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+      #harness-loading { padding: 24px; font: 13px Consolas, monospace; }
+      /* Stand-ins for the DSH theme tokens the viewer consumes. */
+      html[data-theme="dark"] {
+        --dsw-alias-bg-module-platform: #15171c; --dsw-alias-bg-layer-3: #1b1e24;
+        --dsw-alias-border-l3: rgba(130, 140, 160, 0.24); --dsw-alias-border-l2: rgba(130, 140, 160, 0.15);
+        --dsw-alias-label-primary: #e8eaf0; --dsw-alias-label-secondary: #a7adba; --dsw-alias-label-tertiary: #7f8694;
+        --dsw-alias-brand-primary: #6ea8fe; --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.06);
+        background: #15171c;
+      }
+      html[data-theme="light"] {
+        --dsw-alias-bg-module-platform: #f5f6f8; --dsw-alias-bg-layer-3: #ffffff;
+        --dsw-alias-border-l3: rgba(28, 40, 58, 0.2); --dsw-alias-border-l2: rgba(28, 40, 58, 0.11);
+        --dsw-alias-label-primary: #1b2430; --dsw-alias-label-secondary: #4b5768; --dsw-alias-label-tertiary: #748094;
+        --dsw-alias-brand-primary: #2563eb; --dsw-alias-interactive-bg-hover: rgba(20, 35, 60, 0.06);
+        background: #f5f6f8;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      window.__ModuleLoader__ = { load: function (def) { window.__SKP_MODULE__ = def; } };
+    </script>
+    <script src="/client.js"></script>
+    <script src="/harness.js"></script>
+  </body>
+</html>

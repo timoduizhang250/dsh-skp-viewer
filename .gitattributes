@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.exe binary
+*.dll binary
+*.skp binary
+*.png binary
+*.jpg binary
+*.webp binary
+
+# Checked-in build outputs required at runtime by DSH
+lib/client.js linguist-generated=true
+lib/hew-overlay.js linguist-generated=true
