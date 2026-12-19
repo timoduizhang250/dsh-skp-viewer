@@ -2,6 +2,20 @@
 
 本项目遵循语义化版本；日期为发布/修订日期。
 
+## 0.4.1 — 2026-12-19
+
+### Changed
+
+- **重新定位 README**：先说明为什么借用开源 Hew 让 AI 建模并交付可人工修改的 `.skp`，再用 Tidewatch Cottage 同规格实测对比传统 AI 直接驱动 SketchUp 的方案，最后介绍查看、中文浮层、更新等功能。
+- **对比加入实测数据**：Hew 1.5.2 端到端 14 分 32.9 秒、F1–F12 12/12；SketchUp Pro 2022 端到端 25 分 47.5 秒、11/12（自动重开验收未通过）。同时保留首次保存仅差 27.9 秒、总 Token 高约 5.0%、Credits 高约 6.25% 等限制与反向指标，并说明 `.skp` 导出并非无损。
+- **运行环境与多实例对比**：补充“插件内置官方 Hew，AI 建模不依赖本机 SketchUp”“SketchUp 桌面端不能多实例并行建模，Hew 可多实例运行、并行建模”的对照。
+
+### Added
+
+- **`skills/hew-component-delivery/`**：公开 Hew 主线的组件化建模与 `.skp` 交付技能，覆盖 Kickoff 规格、组件树与共享实例、真实贴图、显式顺纹 UV、标签、导出验收与人工接手检查；移除维护者机器上的私有路径，改为项目内工作目录与通用 `hew-cli` / `openskp` 安装说明。
+- **`docs/BENCHMARK.md`**：公开版同规格实测说明，记录方法、时间、功能验收、Token/Credits、F11 的诚实边界和未测项。
+- npm 发布包纳入 `skills/`、`docs/BENCHMARK.md` 与 `docs/MAINTAINING.md`，安装插件后可把技能复制到 DSH 技能目录使用。
+
 ## 0.4.0 — 2026-12-18
 
 ### Changed

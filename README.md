@@ -3,14 +3,54 @@
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
 [![CI](https://github.com/timoduizhang250/dsh-skp-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/timoduizhang250/dsh-skp-viewer/actions/workflows/ci.yml)
 
-在 **DeepSeek Harness（DSH）** 右侧栏里**只读**查看 SketchUp `.skp` 模型与结构体检摘要，并在同一个插件里管理**随包内置的官方 Hew**：启动/关闭、简体中文悬浮层、检查并安装官方 Hew 更新。
+借用开源建模器 **Hew**，让 AI 在 DSH 里建模，并交付可继续人工修改的 `.skp` 文件。
 
-- 当前版本：`0.4.0`
+`dsh-skp-viewer` 把开源项目 Hew 的建模能力接入 DSH：AI 用 Hew 创建和修改实体模型，产出 `.skp`；你可以在 DSH 右侧栏直接查看三维模型、结构树和结构体检，验收后再到 SketchUp 或 Hew 里继续人工修改。
+
+插件不修改 Hew 本体，只负责把官方 Hew 随包带好，补齐查看、中文界面和更新体验；同时通过 [hew-component-delivery](skills/hew-component-delivery/SKILL.md) 建模交付规范约束 AI 的建模习惯——组件化组织、清晰命名、共享实例、显式材质/UV 和交付前结构检查——让 AI 生成的模型结构更规整，后续人工接手和修改更容易。
+
+- 当前版本：`0.4.1`
 - 查看器：`openskp@1.11.0`（MIT，解析 `.skp` 并构建场景/GLB）+ `three@0.180.0`（WebGL 渲染）
 - **Hew 由本插件随包分发**：`vendor/hew/win-x64/` 是官方 Hew 1.5.2 Windows x64 的**未修改原版**运行文件（`hew.exe`、`hew-cli.exe` 与官方许可证）。插件不调用系统安装的 Hew，也不修改或重新打包 Hew；中文只通过运行时悬浮层覆盖界面文字。
 - 许可证：**AGPL-3.0-only**，详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 > 本包目前只内置 **Windows x64** 版 Hew。查看器本身可在 DSH Web 支持的平台使用；Hew 面板在非 Windows x64 上会明确提示不支持，不会回退去启动系统安装的 Hew。
+
+## 和传统 AI 接 SketchUp 比，实测差在哪？
+
+传统做法通常是通过 Ruby API 或插件，让 AI 驱动本机 SketchUp 建模。我们拿同一个样例 **Tidewatch Cottage** 做过同规格实测：同一份只读规格，两名独立子智能体使用同一个模型（`deepseek-v4.1-flash`，reasoning max），分别通过 Hew 官方 MCP 和 SketchUp Pro 2022 的 Ruby 桥接从零建模。计时包含思考、工具调用、返工、保存和验收，是 Agent 端到端耗时，不是纯内核跑分。
+
+| 对比项 | 传统方案：AI 直接接 SketchUp | 本插件：Hew 建模 + `.skp` 交付 |
+|---|---|---|
+| 运行环境 | 依赖每台电脑各自的 SketchUp 版本、授权和插件环境 | 插件内置官方 Hew，AI 建模不依赖本机 SketchUp |
+| 自动化与多实例 | SketchUp 桌面端不能多实例并行建模，自动化受桌面实例限制 | Hew 可多实例运行、并行建模，独立于 SketchUp 桌面实例，更适合 AI 自动化调用 |
+| 自动化方式（同规格实测） | Ruby API 驱动独立 SketchUp 桌面 GUI 进程 | 官方 MCP；CLI 内嵌同一套 Rust 内核，可原生无头运行 |
+| 首次保存（开工后） | 9 分 43.9 秒 | 9 分 16.0 秒 |
+| 端到端总耗时 | 25 分 47.5 秒 | **14 分 32.9 秒** |
+| F1–F12 功能验收 | 11/12；保存后的自动重开验收未通过 | **12/12 通过** |
+| 模型调用 / 总 Token / Credits | 104 次 / 10,710,959 / 75.67 | 106 次 / 11,245,165 / 80.40 |
+
+> 实测范围：Hew 1.5.2、SketchUp Pro 2022 22.0.316；双方均为纯色概念展示模型（无贴图、无重型渲染），两名子智能体各自独立完成。多实例行是运行机制对比，本次端到端实测为单任务，不包含多实例并发压测。完整口径与限制见 [docs/BENCHMARK.md](docs/BENCHMARK.md)。
+
+这组实测里，Hew 的端到端用时是 SketchUp 的 **56.4%**，F1–F12 全部通过；SketchUp 的建模和保存都成功了，卡住的是保存后的自动重开验收，最终文件经 Hew 第三方读回仍是 22 个封闭实体、0 孔洞，不是建模失败或文件损坏。
+
+但数据也要看全：两边首次保存只差 **27.9 秒**，主要耗时差在保存后的验收排障阶段（SketchUp 约 16 分钟），所以不能简单写成“Hew 建模快 44%”。成本上也不是一边倒：Hew 总 Token 多约 **5.0%**、输出 Token 多 **8.1%**、Credits 多 **6.25%**，不过非缓存输入反而少 **31.16%**。
+
+更根本的差别在架构：Hew 的 CLI 默认在同一套 Rust 几何内核上无头运行，能直接返回结构化几何、健康计数和快照，更适合 AI 自己生成、读回、自检；SketchUp 的建模 API 在桌面 GUI 进程内，没有官方无头模式，本次每个 SU 任务都要单独起进程、端口和 profile，原装 `dsh-su` 插件只有一个 `host:port` 和共享数据目录，并不天然支持多实例。
+
+**结论**：这组实测支持的是 Hew 更适合 **AI 端到端概念建模、快速迭代和无头生成**，不是“Hew 全面替代 SketchUp”。SketchUp 仍是更成熟的生产工具，复杂曲面、原生生态和最终交付更稳；Hew 还年轻，`.skp` 导出也不是无损往返。所以我们采用 **Hew 负责 AI 建模 → 交付 `.skp` → 在目标 SketchUp 版本打开复核并继续人工修改** 的路线，重要项目保留 `.hew` 母版。
+
+## 建模交付规范（技能）
+
+[`hew-component-delivery`](skills/hew-component-delivery/SKILL.md) 是配合 Hew 主线的建模与 `.skp` 交付规范，目标是让 AI 建出的模型“结构正确、习惯正确、人工愿意接手改”：
+
+- **先规格后建模**：先写 `work/spec.md`（部件树、尺寸、共享关系、材质/贴图、验收计划），再动第一笔几何；
+- **组件化**：顶层只留一个总成组件，同款部件共享叶子组件定义，定义与实例使用语义化命名，不留自动名或游离几何；
+- **真实材质与显式 UV**：按规范使用真实贴图；木纹等方向性纹理逐面指定 UV，并用预览目视与导出回读确认；
+- **交付前验收**：检查 Hew 源水密与组件结构，回读 `.skp` 做结构体检，核对贴图/UV、尺寸和材质，报告必须如实写明偏差与未验证项；
+- **交付物**：`.skp`（`skp2020`）+ `.hew` 母版 + 预览图 + 验收报告 + 可重跑脚本。
+
+使用方式：把 `skills/hew-component-delivery/` 复制到 DSH 的技能目录（例如 `%USERPROFILE%\.dsh\skills\`），在 AI 建模会话中调用该技能。技能只规定工作方法和验收标准，不修改 Hew 本体。
 
 ## 功能
 
@@ -193,6 +233,8 @@ dsh-skp-viewer/
   icon.svg                     插件图标
   test/                        分析器、构建产物契约、Hew host、harness 与 fixtures
   docs/MAINTAINING.md          词库、测试环境变量与发布维护指南
+  docs/BENCHMARK.md            同规格实测说明（Hew 1.5.2 vs SketchUp Pro 2022）
+  skills/hew-component-delivery/  组件化建模与 .skp 交付规范技能
   .github/workflows/ci.yml     Windows CI：测试 + harness 构建 + 打包检查
   CHANGELOG.md                 版本变更记录
   CONTRIBUTING.md              贡献指南

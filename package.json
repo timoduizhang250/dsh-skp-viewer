@@ -1,6 +1,6 @@
 {
   "name": "dsh-skp-viewer",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "AGPL-3.0-only",
   "author": "timoduizhang250",
   "homepage": "https://github.com/timoduizhang250/dsh-skp-viewer#readme",
@@ -20,7 +20,7 @@
     "viewer"
   ],
   "type": "module",
-  "description": "SketchUp .skp viewer for the DSH sidebar plus a managed Hew panel: embedded Hew 1.5.2, floating Simplified Chinese overlay, and official Hew updater.",
+  "description": "Use Hew in DSH to model AI-editable .skp deliverables, view .skp files in the DSH sidebar, manage embedded Hew 1.5.2, floating Simplified Chinese overlay, official Hew updates, and the hew-component-delivery modeling skill.",
   "engines": {
     "node": ">=20"
   },
@@ -52,7 +52,10 @@
     "THIRD_PARTY_NOTICES.md",
     "icon.svg",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "skills",
+    "docs/BENCHMARK.md",
+    "docs/MAINTAINING.md"
   ],
   "dsh": {
     "bundle": {
