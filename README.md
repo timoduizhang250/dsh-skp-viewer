@@ -1,7 +1,7 @@
 # dsh-su-studio · SU 建模工作台
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
-[![CI](https://github.com/timoduizhang250/dsh-skp-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/timoduizhang250/dsh-skp-viewer/actions/workflows/ci.yml)
+[![CI](https://github.com/timoduizhang250/dsh-su-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/timoduizhang250/dsh-su-studio/actions/workflows/ci.yml)
 
 借用开源建模器 **Hew**，让 AI 在 DSH 里建模，并交付可继续人工修改的 `.skp` 文件。
 
@@ -84,7 +84,7 @@
 
 ### 使用发布包
 
-1. 从 [GitHub Releases](https://github.com/timoduizhang250/dsh-skp-viewer/releases) 下载 `dsh-su-studio-<版本>.tgz`。
+1. 从 [GitHub Releases](https://github.com/timoduizhang250/dsh-su-studio/releases) 下载 `dsh-su-studio-<版本>.tgz`。
 2. 在 DSH 的插件管理中安装该包并启用 `dsh-su-studio`（SU 建模工作台）；客户端 bundle 更新后刷新页面（`Ctrl+R`）即可。
 3. 在 DSH 工作区中打开任意 `.skp` 或 `.hew` 文件：右侧文档预览会按扩展名路由到对应查看器。若安装了 `dsh-better-sidebar` 且由它接管文件打开，`.skp` 也会通过它公开的 `registerFileViewer` 进入同一个查看器（可选，不装不影响原生预览）。
 4. 在预览顶栏点击 **「Hew 中文」**，从面板启动内置 Hew。
@@ -223,7 +223,7 @@ npm run test:visual            # 终端 B，需要本机 Chrome/Chromium/Edge
 ## 目录
 
 ```text
-dsh-su-studio/（仓库目录名仍为 dsh-skp-viewer/，插件包名与 host id 已是 dsh-su-studio）
+dsh-su-studio/（本地源码目录名可为任意名称；插件包名与 host id 为 dsh-su-studio）
   index.js                     host 入口：注册 /dsh-su-studio/hew/status、/action 与 /viewer/ 静态资源
   cordis.patch.yml             bundle patch（host 行）
   package.json                 DSH bundle / client / exports / files 声明（含 vendor 清单）

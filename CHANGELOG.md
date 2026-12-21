@@ -7,7 +7,7 @@
 ### Changed
 
 - **更名重新定位为 SU 建模工作台**：插件包名、host id、client bundle 导出的 `name`、`id` 与路由前缀全部由 `dsh-skp-viewer` 改为 `dsh-su-studio`；中文显示名为「SU 建模工作台」，文档预览标题为「SU 模型预览」。插件本质上是围绕 SketchUp 建模工作流的建模工具，不再只以 SKP 查看器命名。
-- **升级兼容**：继续读取旧环境变量 `DSH_SKP_VIEWER_HOME` 与旧状态目录 `%LOCALAPPDATA%\dsh-skp-viewer`，新增 `DSH_SU_STUDIO_HOME` 作为首选覆盖；已有中文浮层偏好与更新缓存无需迁移。GitHub 仓库地址与源码目录暂不强制更名。
+- **升级兼容**：继续读取旧环境变量 `DSH_SKP_VIEWER_HOME` 与旧状态目录 `%LOCALAPPDATA%\dsh-skp-viewer`，新增 `DSH_SU_STUDIO_HOME` 作为首选覆盖；已有中文浮层偏好与更新缓存无需迁移。GitHub 仓库、包名与显示名同步改为 `dsh-su-studio`（旧仓库地址由 GitHub 自动跳转）；本机已有安装目录与状态目录无需迁移。
 - **查看器标题与界面文案**：`viewer.title` 改为「SU 模型预览 / SU Model Preview」；标题、错误提示与 README 说明覆盖 `.skp` 与 `.hew` 两种只读预览。
 - **加快 `.skp` 打开速度**：首次打开跳过重复的原始模型解析，直接由 `buildScene({includeCurveSets:false})` 构建渲染场景并给出快速预览；原始 `parse()` 与完整 8 项结构体检改为在用户点击「运行完整结构体检」时按需执行，不重建 GLB。分页读取在拿到第一页总大小后以最多 6 路并发下载剩余窗口，并按偏移拼回原字节顺序。同机同一样本（86,979,609 字节）三次实测打开耗时从约 8.8 秒降至 5.88–5.96 秒，约快 33%；首次预览的解析耗时约 7.1 秒降至 4.4–4.5 秒。
 

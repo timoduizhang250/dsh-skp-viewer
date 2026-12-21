@@ -3,7 +3,7 @@
 ## 报告问题
 
 如果你发现安全问题，请**不要**先创建公开 Issue。请使用本仓库 GitHub 的
-[Security Advisories](https://github.com/timoduizhang250/dsh-skp-viewer/security/advisories/new)
+[Security Advisories](https://github.com/timoduizhang250/dsh-su-studio/security/advisories/new)
 私下报告，并附上受影响版本、复现步骤和影响范围。
 
 ## 安全边界

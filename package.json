@@ -3,13 +3,13 @@
   "version": "0.5.0",
   "license": "AGPL-3.0-only",
   "author": "timoduizhang250",
-  "homepage": "https://github.com/timoduizhang250/dsh-skp-viewer#readme",
+  "homepage": "https://github.com/timoduizhang250/dsh-su-studio#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/timoduizhang250/dsh-skp-viewer.git"
+    "url": "git+https://github.com/timoduizhang250/dsh-su-studio.git"
   },
   "bugs": {
-    "url": "https://github.com/timoduizhang250/dsh-skp-viewer/issues"
+    "url": "https://github.com/timoduizhang250/dsh-su-studio/issues"
   },
   "keywords": [
     "dsh",
