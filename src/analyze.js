@@ -112,7 +112,12 @@ export function analyzeSkpModel(model, meta = {}) {
   const rawFaces = defs.reduce((sum, d) => sum + d.faces.length, 0) + rootLooseFaces;
   const rawEdges = defs.reduce((sum, d) => sum + d.edges.length, 0) + rootLooseEdges;
   const rawVertices = defs.reduce((sum, d) => sum + d.vertices.length, 0) + (model.root?.vertices?.length ?? 0);
-  const triangles = Math.round((scene?.glbPrimitives ?? []).reduce((sum, p) => sum + (p.indices?.length ?? 0) / 3, 0));
+  // The fast path has already built the render scene, so it can hand its
+  // triangle count and bounds back when the detailed audit runs later without
+  // keeping the whole scene alive in memory.
+  const triangles = Number.isFinite(meta.triangles)
+    ? meta.triangles
+    : Math.round((scene?.glbPrimitives ?? []).reduce((sum, p) => sum + (p.indices?.length ?? 0) / 3, 0));
 
   const materials = model.materials.map((m) => {
     const c = m.color ?? { r: 0, g: 0, b: 0, a: 1 };
@@ -193,7 +198,7 @@ export function analyzeSkpModel(model, meta = {}) {
       version: model.version ?? '未知',
       units: model.units ?? '未声明',
       bytes: byteLength,
-      boundsSize: scene?.bounds?.size ?? null,
+        boundsSize: Array.isArray(meta.boundsSize) ? meta.boundsSize : (scene?.bounds?.size ?? null),
     },
     timings,
     counts: {
@@ -231,5 +236,109 @@ export function analyzeSkpModel(model, meta = {}) {
     })),
     materials,
     layers,
+  };
+}
+
+/**
+ * Fast preview summary derived from the render scene alone.
+ *
+ * OpenSKP's buildScene() already parses the file once. Calling SkpFile.parse()
+ * as well walks the entire raw model a second time (about a third of the open
+ * time and hundreds of MB of heap on large files) only to feed the inspector.
+ * Rendering first and auditing on demand avoids that duplicate pass. The
+ * scene hierarchy exposes the same placed-instance count, names, layers and
+ * depth; raw group/component kinds and the structural checks still come from
+ * analyzeSkpModel() when the user asks for them.
+ */
+export function analyzeSkpScene(scene, meta = {}) {
+  const { byteLength = 0, timings = {} } = meta;
+  const hierarchy = scene?.sceneHierarchy;
+  let placedInstances = 0;
+  let maxDepth = 0;
+  let storedNodes = 0;
+  let treeTruncated = false;
+
+  // Count every placement (and its depth) even once the display tree is full.
+  function countSubtree(node, depth) {
+    for (const child of node?.children ?? []) {
+      placedInstances += 1;
+      if (depth + 1 > maxDepth) maxDepth = depth + 1;
+      countSubtree(child, depth + 1);
+    }
+  }
+
+  function buildTree(node, depth, parentKey) {
+    const out = [];
+    const children = Array.isArray(node?.children) ? node.children : [];
+    for (let i = 0; i < children.length; i += 1) {
+      const child = children[i];
+      const childDepth = depth + 1;
+      placedInstances += 1;
+      if (childDepth > maxDepth) maxDepth = childDepth;
+      if (storedNodes >= MAX_TREE_NODES) {
+        treeTruncated = true;
+        countSubtree(child, childDepth);
+        continue;
+      }
+      const key = parentKey ? `${parentKey}/${i}` : String(i);
+      storedNodes += 1;
+      const entry = {
+        quick: true,
+        key,
+        depth,
+        name: String(child?.name ?? '').trim() || String(child?.definitionName ?? '').trim() || '(未命名)',
+        defName: child?.definitionName ?? '',
+        isGroup: false,
+        layer: child?.layer || '',
+        hidden: false,
+        faces: null,
+        edges: null,
+        vertices: null,
+        placed: 0,
+        missing: false,
+        children: [],
+      };
+      if (childDepth < MAX_TREE_DEPTH) {
+        entry.children = buildTree(child, childDepth, key);
+      } else if (Array.isArray(child?.children) && child.children.length > 0) {
+        treeTruncated = true;
+        countSubtree(child, childDepth);
+      }
+      out.push(entry);
+    }
+    return out;
+  }
+  const tree = buildTree(hierarchy, 0, '');
+
+  const gltfMaterials = Array.isArray(scene?.gltfMaterials) ? scene.gltfMaterials : [];
+  const texturedMaterials = gltfMaterials.filter((m) => Boolean(m?.pbrMetallicRoughness?.baseColorTexture)).length;
+  const triangles = Math.round((scene?.glbPrimitives ?? []).reduce((sum, p) => sum + (p.indices?.length ?? 0) / 3, 0));
+  return {
+    quick: true,
+    file: {
+      version: null,
+      units: null,
+      bytes: byteLength,
+      boundsSize: scene?.bounds?.size ?? null,
+    },
+    timings,
+    counts: {
+      placedInstances,
+      maxDepth,
+      triangles,
+      materials: gltfMaterials.length,
+      texturedMaterials,
+      layers: scene?.layerHidden && typeof scene.layerHidden === 'object' ? Object.keys(scene.layerHidden).length : 0,
+      scenes: Array.isArray(scene?.pages) ? scene.pages.length : 0,
+    },
+    checks: [],
+    warnCount: 0,
+    passCount: 0,
+    tree,
+    treeTruncated,
+    treeNodeCount: storedNodes,
+    definitions: [],
+    materials: [],
+    layers: [],
   };
 }

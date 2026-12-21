@@ -1,5 +1,6 @@
 /**
- * dsh-skp-viewer — read-only .skp preview for the DSH right sidebar.
+ * dsh-su-studio — SU 建模工作台: read-only .skp/.hew preview and the Hew panel
+ * for the DSH right sidebar.
  *
  * The file is parsed entirely in the browser process (no SketchUp, no bridge,
  * no upload). OpenSKP turns it into geometry; three.js draws the GLB; the
@@ -11,14 +12,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { analyzeSkpModel } from './analyze.js';
+import { analyzeSkpModel, analyzeSkpScene } from './analyze.js';
 import { CSS } from './styles.js';
 
-const ID = 'dsh-skp-viewer';
-const NS = 'dshSkpViewer';
+const ID = 'dsh-su-studio';
+const NS = 'dshSuStudio';
 const HEW_KIND = 'skp-hew';
 const HEW_TAB_ID = `${ID}:hew`;
-const HEW_API = '/dsh-skp-viewer/hew';
+const HEW_DOC_ID = `${HEW_TAB_ID}:document`;
+const HEW_API = '/dsh-su-studio/hew';
 let hostCtx = null;
 
 function canOpenHewPanel() {
@@ -29,12 +31,12 @@ function openHewPanel() {
   try {
     if (canOpenHewPanel()) hostCtx.sidebarRight.openTab(HEW_KIND);
   } catch (err) {
-    console.warn('[skp-viewer] could not open Hew panel:', err);
+    console.warn('[su-studio] could not open Hew panel:', err);
   }
 }
 
 export const zh = {
-  'viewer.title': 'SKP 模型查看器',
+  'viewer.title': 'SU 模型预览',
   'loading.title': '正在解析 SKP…',
   'loading.sub': 'OpenSKP 正在本地读取几何、组件与材质，文件不会上传或修改。',
   'error.title': '无法读取这个 SKP 文件',
@@ -46,6 +48,7 @@ export const zh = {
   'readonly': '只读预览',
   'verdict.pass': '结构初检：未见提醒',
   'verdict.warn': '结构初检：{n} 项提醒',
+  'verdict.quick': '快速预览 · 体检待运行',
   'stat.top': '顶层实例',
   'stat.instances': '放置实例',
   'stat.triangles': '三角面',
@@ -56,9 +59,12 @@ export const zh = {
   'stat.rawFaces': '原始面 {n}',
   'stat.defsSub': '组 {g} · 组件 {c}',
   'stat.materialsSub': '贴图 {t}',
+  'stat.quickSub': '按渲染场景',
+  'stat.renderedSub': '渲染网格',
   'meta.layers': '标签 {n}',
   'meta.scenes': '场景 {n}',
   'meta.parse': '解析 {ms} ms',
+  'meta.quick': '快速预览',
   'viewer.reset': '重置视角',
   'viewer.hidePanel': '收起面板',
   'viewer.showPanel': '展开面板',
@@ -72,11 +78,14 @@ export const zh = {
   'tabs.checks': '体检',
   'tabs.materials': '材质',
   'tree.hint': '悬停看图层 / 面数 / 放置次数',
+  'tree.hintQuick': '快速层级 · 按渲染场景显示',
   'tree.expand': '展开两级',
   'tree.collapse': '折叠全部',
   'tree.group': '组',
   'tree.component': '组件',
   'tree.missing': '缺失',
+  'tree.node': '节点',
+  'tree.tooltipQuick': '标签：{layer}',
   'tree.count': '{n} 个节点',
   'tree.tooltip': '图层：{layer} · 面 {faces} · 边 {edges} · 放置 {placed} 次',
   'tree.truncated': '节点较多，仅列出前 {n} 个；3D 视图仍显示完整模型。',
@@ -85,6 +94,11 @@ export const zh = {
   'checks.warned': '{n} 项提醒',
   'checks.source': '按 sketchup-component-delivery 的结构条目做快速初检。',
   'checks.disclaimer': '仅覆盖组件结构、命名复用与贴图有无，不等同于完整交付验收；贴图覆盖范围、UV 比例、几何质量与建模习惯仍需复核。',
+  'checks.quickBadge': '快速预览未运行结构体检',
+  'checks.quickBody': '为缩短打开时间，先直接生成 3D 视图，跳过了重复解析原始模型。通过、提醒与完整组件统计尚未计算；需要时可在此手动运行，不会修改文件。',
+  'checks.quickRun': '运行完整结构体检',
+  'checks.quickRunning': '正在分析原始模型…',
+  'checks.quickError': '体检失败：{msg}',
   'check.single-top-component.title': '单一顶层组件',
   'check.no-raw-groups.title': '不保留原始组',
   'check.no-empty-definitions.title': '无空定义',
@@ -115,6 +129,8 @@ export const zh = {
   'textures.info': '材质均未嵌入贴图（共 {total} 个材质）',
   'textures.hint': '此处只统计是否嵌入位图；贴图是否覆盖指定表面、物理比例与 UV 是否正确不在此检查内。',
   'material.summary': '材质 {total} · 嵌入贴图 {textures}',
+  'material.quickSummary': '渲染材质 {total} · 带贴图 {textures}',
+  'material.quickNote': '快速预览直接读取渲染场景中的材质与贴图，未解析原始材质表；材质名称、透明度与贴图覆盖仍需完整体检或人工复核。',
   'material.tex': '贴图 {w}×{h} mm · {size}',
   'material.flat': '纯色',
   'material.alpha': '半透明 α≈{a}',
@@ -181,10 +197,16 @@ export const zh = {
   'hew.update.noCurrent': '无法读取当前 Hew 版本。',
   'hew.error.action': '操作失败：{msg}',
   'hew.error.network': '请求 DSH 主机接口失败：{msg}',
+  'loading.remote': '正在从工作区读取文件…',
+  'loading.hew': '正在启动内置 Hew 查看器…',
+  'loading.hewSub': '读取完成后由 Hew 官方查看器在本地渲染三维场景，文件不会上传或修改。',
+  'error.hewTitle': '无法打开这个 Hew 文件',
+  'error.hewHint': '可能原因：文件读取失败、查看器模块加载失败，或该文件版本不受内置 Hew 查看器 1.5.2 支持。文件保持只读，未被修改。',
+  'hew.viewer.title': 'Hew 模型查看器',
 };
 
 export const en = {
-  'viewer.title': 'SKP Model Viewer',
+  'viewer.title': 'SU Model Preview',
   'loading.title': 'Parsing SKP…',
   'loading.sub': 'OpenSKP is reading geometry, components and materials locally. The file is never uploaded or modified.',
   'error.title': 'Could not read this SKP file',
@@ -196,6 +218,7 @@ export const en = {
   'readonly': 'Read-only',
   'verdict.pass': 'Structure check: no warnings',
   'verdict.warn': 'Structure check: {n} warning(s)',
+  'verdict.quick': 'Fast preview · checks not run',
   'stat.top': 'Top level',
   'stat.instances': 'Instances',
   'stat.triangles': 'Triangles',
@@ -206,9 +229,12 @@ export const en = {
   'stat.rawFaces': '{n} raw faces',
   'stat.defsSub': 'Groups {g} · Comp. {c}',
   'stat.materialsSub': 'Textures {t}',
+  'stat.quickSub': 'render scene',
+  'stat.renderedSub': 'render mesh',
   'meta.layers': 'Tags {n}',
   'meta.scenes': 'Scenes {n}',
   'meta.parse': 'parse {ms} ms',
+  'meta.quick': 'Fast preview',
   'viewer.reset': 'Reset view',
   'viewer.hidePanel': 'Hide panel',
   'viewer.showPanel': 'Show panel',
@@ -222,11 +248,14 @@ export const en = {
   'tabs.checks': 'Checks',
   'tabs.materials': 'Materials',
   'tree.hint': 'Hover for tag / faces / placements',
+  'tree.hintQuick': 'Fast hierarchy from the render scene',
   'tree.expand': 'Expand 2 levels',
   'tree.collapse': 'Collapse all',
   'tree.group': 'Group',
   'tree.component': 'Comp',
   'tree.missing': 'Missing',
+  'tree.node': 'Node',
+  'tree.tooltipQuick': 'Tag: {layer}',
   'tree.count': '{n} nodes',
   'tree.tooltip': 'Tag: {layer} · {faces} faces · {edges} edges · placed {placed}×',
   'tree.truncated': 'Large model: only the first {n} nodes are listed. The 3D view still shows everything.',
@@ -235,6 +264,11 @@ export const en = {
   'checks.warned': '{n} warning(s)',
   'checks.source': 'Quick structural pre-check based on sketchup-component-delivery.',
   'checks.disclaimer': 'Covers component structure, naming/reuse and texture presence only. It is not a full delivery acceptance; texture coverage, UV scale, geometry quality and modeling habits still need review.',
+  'checks.quickBadge': 'Fast preview — structural checks not run',
+  'checks.quickBody': 'To open sooner, the 3D view is built directly from the render scene without parsing the raw model a second time. Passed/warning counts and full component statistics have not been computed yet. Run the checks here when needed; the file is never modified.',
+  'checks.quickRun': 'Run full structural checks',
+  'checks.quickRunning': 'Analysing the raw model…',
+  'checks.quickError': 'Check failed: {msg}',
   'check.single-top-component.title': 'Single top-level component',
   'check.no-raw-groups.title': 'No raw Groups',
   'check.no-empty-definitions.title': 'No empty definitions',
@@ -265,6 +299,8 @@ export const en = {
   'textures.info': 'No embedded textures in any material ({total} total)',
   'textures.hint': 'This only counts embedded bitmaps; whether the required surfaces use them, at the right physical scale and UV, is not checked here.',
   'material.summary': 'Materials {total} · embedded textures {textures}',
+  'material.quickSummary': 'Render materials {total} · textured {textures}',
+  'material.quickNote': 'Fast preview reads materials and textures straight from the render scene without parsing the raw material table; names, transparency and texture coverage still require full checks or manual review.',
   'material.tex': 'Texture {w}×{h} mm · {size}',
   'material.flat': 'Flat color',
   'material.alpha': 'Translucent α≈{a}',
@@ -331,6 +367,12 @@ export const en = {
   'hew.update.noCurrent': 'Could not read the installed Hew version.',
   'hew.error.action': 'Action failed: {msg}',
   'hew.error.network': 'Request to DSH host API failed: {msg}',
+  'loading.remote': 'Reading the file from the workspace…',
+  'loading.hew': 'Starting the bundled Hew viewer…',
+  'loading.hewSub': 'The official Hew viewer renders the 3D scene locally once the file has been read. Nothing is uploaded or modified.',
+  'error.hewTitle': 'Could not open this Hew file',
+  'error.hewHint': 'The file could not be read or the viewer module failed to load, or the file needs a newer Hew viewer than the bundled 1.5.2. It stays read-only and untouched.',
+  'hew.viewer.title': 'Hew Model Viewer',
 };
 
 export function interpolate(template, params) {
@@ -684,8 +726,10 @@ function TreeNode({ node, t, expanded, onToggle }) {
   const hasChildren = node.children.length > 0;
   const open = hasChildren && expanded.has(node.key);
   const layer = node.layer || 'Layer0';
-  const tooltip = t('tree.tooltip', { layer, faces: node.faces, edges: node.edges, placed: node.placed });
-  const typeLabel = node.missing ? t('tree.missing') : (node.isGroup ? t('tree.group') : t('tree.component'));
+  const tooltip = node.quick
+    ? t('tree.tooltipQuick', { layer })
+    : t('tree.tooltip', { layer, faces: node.faces, edges: node.edges, placed: node.placed });
+  const typeLabel = node.missing ? t('tree.missing') : (node.quick ? t('tree.node') : (node.isGroup ? t('tree.group') : t('tree.component')));
   const typeClass = node.missing ? 'missing' : (node.isGroup ? 'group' : 'component');
   return (
     <div>
@@ -722,7 +766,7 @@ function TreePanel({ report, t, expanded, setExpanded }) {
   return (
     <div>
       <div className="skp-tree-toolbar">
-        <span className="skp-tree-hint" title={t('tree.hint')}>{t('tree.count', { n: report.treeNodeCount })} · {t('tree.hint')}</span>
+        <span className="skp-tree-hint" title={t(report.quick ? 'tree.hintQuick' : 'tree.hint')}>{t('tree.count', { n: report.treeNodeCount })} · {t(report.quick ? 'tree.hintQuick' : 'tree.hint')}</span>
         <div className="skp-tree-actions">
           <button type="button" className="skp-mini-btn" onClick={() => setExpanded(collectExpanded(report.tree, 1))}>{t('tree.expand')}</button>
           <button type="button" className="skp-mini-btn" onClick={() => setExpanded(new Set())}>{t('tree.collapse')}</button>
@@ -775,6 +819,14 @@ function ChecksPanel({ report, t }) {
 
 function MaterialsPanel({ report, t }) {
   const { materials, counts } = report;
+  if (report.quick) {
+    return (
+      <div>
+        <div className="skp-mat-summary">{t('material.quickSummary', { total: counts.materials, textures: counts.texturedMaterials })}</div>
+        <div className="skp-note">{t('material.quickNote')}</div>
+      </div>
+    );
+  }
   return (
     <div>
       <div className="skp-mat-summary">{t('material.summary', { total: counts.materials, textures: counts.texturedMaterials })}</div>
@@ -811,23 +863,45 @@ function MaterialsPanel({ report, t }) {
   );
 }
 
-function SkpModelView({ report, glb, fileName, t }) {
-  const [tab, setTab] = useState(report.warnCount > 0 ? 'checks' : 'structure');
+function QuickChecksPanel({ t, onAnalyze, analyzing, error }) {
+  return (
+    <div>
+      <div className="skp-check-summary">
+        <span className="skp-pill info">i {t('checks.quickBadge')}</span>
+      </div>
+      <div className="skp-note">{t('checks.quickBody')}</div>
+      {error && <div className="skp-note" role="alert">{t('checks.quickError', { msg: error })}</div>}
+      <div className="skp-state-actions" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
+        <button type="button" className="skp-btn" disabled={analyzing || typeof onAnalyze !== 'function'} onClick={onAnalyze}>
+          {analyzing ? t('checks.quickRunning') : t('checks.quickRun')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SkpModelView({ report, glb, fileName, t, onAnalyze }) {
+  const [tab, setTab] = useState(report.quick ? 'structure' : (report.warnCount > 0 ? 'checks' : 'structure'));
   const [expanded, setExpanded] = useState(() => collectExpanded(report.tree));
   const [viewerPct, setViewerPct] = useState(46);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [refitSignal, setRefitSignal] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState(null);
   const stageRef = useRef(null);
   const dragRef = useRef(null);
 
   useEffect(() => {
-    setTab(report.warnCount > 0 ? 'checks' : 'structure');
+    setTab(report.quick ? 'structure' : (report.warnCount > 0 ? 'checks' : 'structure'));
     setExpanded(collectExpanded(report.tree));
     setViewerPct(46);
     setInspectorOpen(true);
     setRefitSignal(0);
-  }, [report]);
+    setAnalyzeError(null);
+    // Quick mode upgrades the report object in place (same glb). Only a new
+    // model should reset the layout and throw away the user's current tab.
+  }, [glb]);
 
   useEffect(() => {
     const timer = setTimeout(() => setRefitSignal((s) => s + 1), 90);
@@ -835,6 +909,15 @@ function SkpModelView({ report, glb, fileName, t }) {
   }, [inspectorOpen]);
 
   const toggleInspector = useCallback(() => setInspectorOpen((v) => !v), []);
+  const handleAnalyze = useCallback(() => {
+    if (analyzing || typeof onAnalyze !== 'function') return;
+    setAnalyzing(true);
+    setAnalyzeError(null);
+    // Let the "analysing" state paint before the synchronous raw parse starts.
+    setTimeout(() => {
+      try { onAnalyze(); } catch (err) { setAnalyzeError(err && err.message ? err.message : String(err)); } finally { setAnalyzing(false); }
+    }, 30);
+  }, [analyzing, onAnalyze]);
 
   const onSplitterDown = (event) => {
     if (event.button !== undefined && event.button !== 0) return;
@@ -868,12 +951,19 @@ function SkpModelView({ report, glb, fileName, t }) {
   const topComponents = report.tree.length - topGroups;
   const parseMs = Math.round((report.timings.parseMs || 0) + (report.timings.buildMs || 0) + (report.timings.glbMs || 0));
   const { counts } = report;
+  const quick = Boolean(report.quick);
 
-  const tabs = [
-    { id: 'structure', label: t('tabs.structure'), count: formatNum(counts.placedInstances), cls: '' },
-    { id: 'checks', label: t('tabs.checks'), count: report.warnCount > 0 ? formatNum(report.warnCount) : '✓', cls: report.warnCount > 0 ? 'warn' : 'good' },
-    { id: 'materials', label: t('tabs.materials'), count: formatNum(counts.materials), cls: '' },
-  ];
+  const tabs = quick
+    ? [
+        { id: 'structure', label: t('tabs.structure'), count: formatNum(counts.placedInstances), cls: '' },
+        { id: 'checks', label: t('tabs.checks'), count: '—', cls: '' },
+        { id: 'materials', label: t('tabs.materials'), count: formatNum(counts.materials), cls: '' },
+      ]
+    : [
+        { id: 'structure', label: t('tabs.structure'), count: formatNum(counts.placedInstances), cls: '' },
+        { id: 'checks', label: t('tabs.checks'), count: report.warnCount > 0 ? formatNum(report.warnCount) : '✓', cls: report.warnCount > 0 ? 'warn' : 'good' },
+        { id: 'materials', label: t('tabs.materials'), count: formatNum(counts.materials), cls: '' },
+      ];
 
   return (
     <>
@@ -892,18 +982,27 @@ function SkpModelView({ report, glb, fileName, t }) {
         <div className="skp-subrow">
           <button
             type="button"
-            className={`skp-verdict ${report.warnCount > 0 ? 'warn' : 'pass'}`}
+            className={`skp-verdict ${quick ? 'quick' : (report.warnCount > 0 ? 'warn' : 'pass')}`}
             onClick={() => { setTab('checks'); setInspectorOpen(true); }}
             title={t('tabs.checks')}
           >
             <span className="skp-verdict-dot" aria-hidden="true" />
-            <span>{report.warnCount > 0 ? t('verdict.warn', { n: report.warnCount }) : t('verdict.pass')}</span>
+            <span>{quick ? t('verdict.quick') : (report.warnCount > 0 ? t('verdict.warn', { n: report.warnCount }) : t('verdict.pass'))}</span>
           </button>
           <div className="skp-meta">
-            <span>SU {cleanVersion(report.file.version)}</span>
-            <span className="skp-meta-sep">·</span>
-            <span>{shortUnits(report.file.units)}</span>
-            <span className="skp-meta-sep">·</span>
+            {quick ? (
+              <>
+                <span>{t('meta.quick')}</span>
+                <span className="skp-meta-sep">·</span>
+              </>
+            ) : (
+              <>
+                <span>SU {cleanVersion(report.file.version)}</span>
+                <span className="skp-meta-sep">·</span>
+                <span>{shortUnits(report.file.units)}</span>
+                <span className="skp-meta-sep">·</span>
+              </>
+            )}
             <span>{formatBytes(report.file.bytes)}</span>
             <span className="skp-meta-sep">·</span>
             <span>{t('meta.layers', { n: counts.layers })}</span>
@@ -913,32 +1012,25 @@ function SkpModelView({ report, glb, fileName, t }) {
             <span>{t('meta.parse', { ms: parseMs })}</span>
           </div>
         </div>
-        <div className="skp-stats">
-          <div className="skp-stat">
-            <div className="skp-stat-label">{t('stat.top')}</div>
-            <div className="skp-stat-value">{formatNum(report.tree.length)}</div>
-            <div className="skp-stat-sub">{t('stat.topSub', { g: topGroups, c: topComponents })}</div>
-          </div>
-          <div className="skp-stat">
-            <div className="skp-stat-label">{t('stat.instances')}</div>
-            <div className="skp-stat-value">{formatNum(counts.placedInstances)}</div>
-            <div className="skp-stat-sub">{t('stat.depth', { n: counts.maxDepth })}</div>
-          </div>
-          <div className="skp-stat">
-            <div className="skp-stat-label">{t('stat.triangles')}</div>
-            <div className="skp-stat-value">{formatNum(counts.triangles)}</div>
-            <div className="skp-stat-sub">{t('stat.rawFaces', { n: counts.rawFaces })}</div>
-          </div>
-          <div className="skp-stat">
-            <div className="skp-stat-label">{t('stat.definitions')}</div>
-            <div className="skp-stat-value">{formatNum(counts.definitions)}</div>
-            <div className="skp-stat-sub">{t('stat.defsSub', { g: counts.groups, c: counts.components })}</div>
-          </div>
-          <div className="skp-stat">
-            <div className="skp-stat-label">{t('stat.materials')}</div>
-            <div className="skp-stat-value">{formatNum(counts.materials)}</div>
-            <div className="skp-stat-sub">{t('stat.materialsSub', { t: counts.texturedMaterials })}</div>
-          </div>
+        <div className={`skp-stats${quick ? ' is-quick' : ''}`}>
+          {(quick ? [
+            { label: t('stat.top'), value: formatNum(report.tree.length), sub: t('stat.quickSub') },
+            { label: t('stat.instances'), value: formatNum(counts.placedInstances), sub: t('stat.depth', { n: counts.maxDepth }) },
+            { label: t('stat.triangles'), value: formatNum(counts.triangles), sub: t('stat.renderedSub') },
+            { label: t('stat.materials'), value: formatNum(counts.materials), sub: t('stat.materialsSub', { t: counts.texturedMaterials }) },
+          ] : [
+            { label: t('stat.top'), value: formatNum(report.tree.length), sub: t('stat.topSub', { g: topGroups, c: topComponents }) },
+            { label: t('stat.instances'), value: formatNum(counts.placedInstances), sub: t('stat.depth', { n: counts.maxDepth }) },
+            { label: t('stat.triangles'), value: formatNum(counts.triangles), sub: t('stat.rawFaces', { n: counts.rawFaces }) },
+            { label: t('stat.definitions'), value: formatNum(counts.definitions), sub: t('stat.defsSub', { g: counts.groups, c: counts.components }) },
+            { label: t('stat.materials'), value: formatNum(counts.materials), sub: t('stat.materialsSub', { t: counts.texturedMaterials }) },
+          ]).map((stat, index) => (
+            <div className="skp-stat" key={index}>
+              <div className="skp-stat-label">{stat.label}</div>
+              <div className="skp-stat-value">{stat.value}</div>
+              <div className="skp-stat-sub">{stat.sub}</div>
+            </div>
+          ))}
         </div>
       </header>
 
@@ -986,7 +1078,9 @@ function SkpModelView({ report, glb, fileName, t }) {
               </div>
               <div className="skp-panel" key={tab} role="tabpanel">
                 {tab === 'structure' && <TreePanel report={report} t={t} expanded={expanded} setExpanded={setExpanded} />}
-                {tab === 'checks' && <ChecksPanel report={report} t={t} />}
+                {tab === 'checks' && (quick
+                  ? <QuickChecksPanel t={t} onAnalyze={handleAnalyze} analyzing={analyzing} error={analyzeError} />
+                  : <ChecksPanel report={report} t={t} />)}
                 {tab === 'materials' && <MaterialsPanel report={report} t={t} />}
               </div>
             </div>
@@ -1007,7 +1101,7 @@ export function HewPanel({ t }) {
     try {
       const res = await fetch(`${HEW_API}/status`, {
         method: 'GET',
-        headers: { 'x-dsh-skp-viewer': '1' },
+        headers: { 'x-dsh-su-studio': '1' },
         cache: 'no-store',
       });
       let data = null;
@@ -1040,7 +1134,7 @@ export function HewPanel({ t }) {
     try {
       const res = await fetch(`${HEW_API}/action`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-dsh-skp-viewer': '1' },
+        headers: { 'content-type': 'application/json', 'x-dsh-su-studio': '1' },
         body: JSON.stringify({ action, ...payload }),
       });
       let data = null;
@@ -1316,18 +1410,20 @@ function SkpBytesDocument({ bytes, byteLength, fileName, t, onRetry, embedded = 
       if (cancelled) return;
       try {
         const t0 = performance.now();
-        const input = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes).slice();
+        // OpenSKP reads the buffer without mutating it; avoid cloning the
+        // whole file again. buildScene() already walks the raw model once —
+        // calling parse() as well doubled that work just for the inspector.
+        // Render the scene first and parse for the structural audit on demand.
+        const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes.buffer || bytes, bytes.byteOffset || 0, bytes.byteLength);
         const doc = SkpFile.fromBuffer(input);
-        const model = doc.parse();
+        const scene = doc.buildScene({ includeCurveSets: false });
         const t1 = performance.now();
-        const scene = doc.buildScene();
-        const t2 = performance.now();
         const glbBytes = toGLB(scene, { textures: true });
-        const t3 = performance.now();
-        const report = analyzeSkpModel(model, {
+        const t2 = performance.now();
+        const report = analyzeSkpScene(scene, {
           scene,
           byteLength: typeof byteLength === 'number' && byteLength > 0 ? byteLength : bytes.byteLength,
-          timings: { parseMs: Math.round(t1 - t0), buildMs: Math.round(t2 - t1), glbMs: Math.round(t3 - t2) },
+          timings: { parseMs: 0, buildMs: Math.round(t1 - t0), glbMs: Math.round(t2 - t1) },
         });
         const glb = glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength);
         if (!cancelled) setState({ phase: 'ready', report, glb });
@@ -1338,13 +1434,31 @@ function SkpBytesDocument({ bytes, byteLength, fileName, t, onRetry, embedded = 
     return () => { cancelled = true; clearTimeout(timer); };
   }, [bytes, byteLength, reloadKey, readError]);
 
+  /** Detailed structural audit, only when the user explicitly asks for it. */
+  const analyzeFull = () => {
+    if (state.phase !== 'ready' || !state.report.quick) return;
+    const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes.buffer || bytes, bytes.byteOffset || 0, bytes.byteLength);
+    const t0 = performance.now();
+    const model = SkpFile.fromBuffer(input).parse();
+    const t1 = performance.now();
+    const report = analyzeSkpModel(model, {
+      byteLength: typeof byteLength === 'number' && byteLength > 0 ? byteLength : bytes.byteLength,
+      timings: { ...state.report.timings, parseMs: Math.round(t1 - t0) },
+      triangles: state.report.counts.triangles,
+      boundsSize: state.report.file.boundsSize,
+    });
+    setState((prev) => (
+      prev.phase === 'ready' && prev.glb === state.glb ? { ...prev, report } : prev
+    ));
+  };
+
   const retry = () => {
     if (typeof onRetry === 'function') onRetry();
     else setReloadKey((k) => k + 1);
   };
 
   return (
-    <div className={`skp-root${embedded ? ' is-embedded' : ''}`} data-dsh-skp-viewer={embedded ? 'better-sidebar' : 'true'}>
+    <div className={`skp-root${embedded ? ' is-embedded' : ''}`} data-dsh-su-studio={embedded ? 'better-sidebar' : 'true'}>
       <style>{CSS}</style>
       {state.phase === 'loading' && (
         <div className="skp-state" role="status" aria-live="polite">
@@ -1368,7 +1482,7 @@ function SkpBytesDocument({ bytes, byteLength, fileName, t, onRetry, embedded = 
             <details style={{ maxWidth: '100%' }}>
               <summary style={{ cursor: 'pointer', color: 'var(--skp-text3)', fontSize: 10.5, marginBottom: 6 }}>{t('error.detail')}</summary>
               <pre className="skp-err-detail">{state.message}</pre>
-          </details>
+            </details>
           )}
           <div className="skp-state-actions">
             <button type="button" className="skp-btn" onClick={retry}>{t('error.retry')}</button>
@@ -1376,23 +1490,58 @@ function SkpBytesDocument({ bytes, byteLength, fileName, t, onRetry, embedded = 
         </div>
       )}
       {state.phase === 'ready' && (
-        <SkpModelView report={state.report} glb={state.glb} fileName={fileName} t={t} />
+        <SkpModelView report={state.report} glb={state.glb} fileName={fileName} t={t} onAnalyze={analyzeFull} />
       )}
     </div>
   );
 }
 
-export function SkpDocumentBody(props) {
-  const t = useTranslator(props.t);
-  const fileName = useMemo(() => fileNameFromAddress(props.resourceAddress), [props.resourceAddress]);
-  const bytes = props.content && props.content.kind === 'bytes' ? props.content.data : null;
+function viewerFormatBytes(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return '';
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(value >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
+  if (value >= 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${value} B`;
+}
+
+/** Full-pane status used while the host reads the file and while Hew starts. */
+function ReaderStatus({ t, fileName, embedded = false, progress = null, error = null, onRetry = null, hew = false }) {
+  const failed = typeof error === 'string' && error.length > 0;
+  const loaded = progress && typeof progress.loaded === 'number' ? progress.loaded : 0;
+  const total = progress && typeof progress.total === 'number' && progress.total > 0 ? progress.total : 0;
+  const percent = total > 0 ? Math.min(100, Math.floor((loaded / total) * 100)) : null;
   return (
-    <SkpBytesDocument
-      bytes={bytes}
-      byteLength={bytes ? bytes.byteLength : undefined}
-      fileName={fileName}
-      t={t}
-    />
+    <div className={`skp-root${embedded ? ' is-embedded' : ''}`} data-dsh-su-studio={embedded ? 'better-sidebar' : 'true'}>
+      <style>{CSS}</style>
+      {!failed && (
+        <div className="skp-state" role="status" aria-live="polite">
+          <div className="skp-spinner" aria-hidden="true" />
+          <div className="skp-state-title">{t(hew ? 'loading.hew' : 'loading.remote')}</div>
+          <div className="skp-state-sub">{fileName} — {hew ? t('loading.hewSub') : t('loading.remote')}{percent !== null ? ` ${percent}%` : ''}</div>
+        </div>
+      )}
+      {failed && (
+        <div className="skp-state" role="alert">
+          <div className="skp-state-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3 2.8 19.2h18.4L12 3Z" />
+              <path d="M12 9.2v4.6" />
+              <circle cx="12" cy="16.5" r="0.6" fill="currentColor" stroke="none" />
+            </svg>
+          </div>
+          <div className="skp-state-title">{t(hew ? 'error.hewTitle' : 'error.title')}</div>
+          <div className="skp-state-sub">{fileName} — {t(hew ? 'error.hewHint' : 'error.read')}</div>
+          <details style={{ maxWidth: '100%' }}>
+            <summary style={{ cursor: 'pointer', color: 'var(--skp-text3)', fontSize: 10.5, marginBottom: 6 }}>{t('error.detail')}</summary>
+            <pre className="skp-err-detail">{error}</pre>
+          </details>
+          {typeof onRetry === 'function' && (
+            <div className="skp-state-actions">
+              <button type="button" className="skp-btn" onClick={onRetry}>{t('error.retry')}</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1447,40 +1596,203 @@ function viewerBytes(data) {
 }
 
 /**
- * Read the whole .skp through DSH's public workspaceFiles Remote. The default
- * call returns the complete file under the host's size cap; if the host
- * answers with a bounded window (eof=false), continue paging by byte offset.
+ * DSH's renderer document address is `dsh-resource://file/session/<sid>/<segments>`.
+ * We only need the session-scoped form: the preview is always for a file in
+ * the current session's workspace. Keep this local so the browser bundle does
+ * not depend on a host-only utility package.
  */
-async function readWorkspaceSkpBytes(ctx, path, scope, signal) {
+const HOST_FILE_PREFIX = 'dsh-resource://file/';
+
+function parseHostFileAddress(address) {
+  if (typeof address !== 'string' || !address.startsWith(HOST_FILE_PREFIX)) return null;
+  const rest = address.slice(HOST_FILE_PREFIX.length).split(/[?#]/, 1)[0];
+  const parts = rest.split('/');
+  if (parts[0] !== 'session' || parts.length < 3) return null;
+  try {
+    const sessionId = decodeURIComponent(parts[1]);
+    const segments = parts.slice(2).map((part) => decodeURIComponent(part));
+    if (!sessionId || segments.some((part) => !part)) return null;
+    return { scope: 'session', sessionId, path: segments.join('/') };
+  } catch {
+    return null;
+  }
+}
+
+const READ_PAGE_BYTES = 2 * 1024 * 1024;
+const MIN_READ_PAGE_BYTES = 64 * 1024;
+// OpenSKP builds the entire parsed model in renderer memory. Very large models
+// can exhaust the Electron renderer heap and kill the whole window (an
+// uncatchable failure), so refuse obviously unsafe files with a clear message
+// instead. 64 MB is known to work in this viewer; 87 MB is the test ceiling.
+const MAX_INLINE_SKP_BYTES = 100 * 1024 * 1024;
+
+function isByteCapError(error) {
+  if (!error) return false;
+  if (typeof error === 'object' && error.code === 'workspace-file/too-large') return true;
+  const text = typeof error === 'string' ? error : (error.message || '');
+  return /workspace-file\/too-large|exceed(?:s|ed)? the \d+ byte (?:full-file )?cap|byte cap/i.test(text);
+}
+
+async function readModelWindow(workspaceFiles, sessionId, path, range, signal) {
+  const result = await workspaceFiles.readBytes(sessionId, path, { range }, signal);
+  if (!result || result.ok !== true) {
+    const source = result ? result.error : null;
+    const error = new Error(viewerErrorText(source));
+    if (source && typeof source === 'object' && source.code) error.code = source.code;
+    else if (isByteCapError(error)) error.code = 'workspace-file/too-large';
+    throw error;
+  }
+  return result.value || {};
+}
+
+/**
+ * Read a whole model through DSH's public workspaceFiles Remote. Every request
+ * is a bounded byte window: the no-range form is capped at 32 MiB by the host,
+ * and even a range length above the host's window (2 MiB by default) is
+ * rejected. If a custom host advertises a smaller window, halve and retry.
+ */
+async function readWorkspaceModelFile(ctx, path, scope, signal, onProgress, options = {}) {
   const workspaceFiles = ctx && ctx.remote ? ctx.remote.workspaceFiles : null;
   if (!workspaceFiles || typeof workspaceFiles.readBytes !== 'function') {
     throw new Error('workspaceFiles.readBytes 不可用');
   }
   const sessionId = scope ? scope.sessionId : undefined;
+  if (!sessionId) throw new Error('无法确定当前会话，无法从工作区读取模型文件。');
   const resolved = resolveViewerPath(scope ? scope.cwd : undefined, path);
-  let result = await workspaceFiles.readBytes(sessionId, resolved, {}, signal);
-  if (!result || result.ok !== true) throw new Error(viewerErrorText(result && result.error));
-  let value = result.value || {};
-  const chunks = [viewerBytes(value.data)];
-  let offset = chunks[0].byteLength;
-  let total = typeof value.bytes === 'number' ? value.bytes : offset;
-  let eof = value.eof !== false;
-  let guard = 0;
-  while (!eof && chunks[chunks.length - 1].byteLength > 0 && guard < 128) {
-    result = await workspaceFiles.readBytes(sessionId, resolved, { range: { offset } }, signal);
-    if (!result || result.ok !== true) throw new Error(viewerErrorText(result && result.error));
-    value = result.value || {};
-    const part = viewerBytes(value.data);
-    if (part.byteLength === 0) break;
-    chunks.push(part);
-    offset += part.byteLength;
-    if (typeof value.bytes === 'number') total = value.bytes;
-    eof = value.eof !== false;
-    guard += 1;
+  const limit = typeof options.limitBytes === 'number' && options.limitBytes > 0 ? options.limitBytes : Infinity;
+  const notify = () => {
+    if (typeof onProgress !== 'function') return;
+    try { onProgress({ loaded: offset, total }); } catch { /* progress UI must never break reading */ }
+  };
+  const changed = () => new Error('文件在读取期间发生了变化，请重试。');
+  const incomplete = () => new Error(`文件读取不完整：已读取 ${offset} 字节，共 ${total} 字节。`);
+  const overLimit = (bytes) => new Error(
+    typeof bytes === 'number'
+      ? `文件大小 ${viewerFormatBytes(bytes)}，超过侧栏内置预览的安全上限（${viewerFormatBytes(limit)}）。OpenSKP 需要把整个模型展开到渲染进程内存，超大文件可能导致 DSH 界面崩溃，因此没有加载这个文件；文件保持只读，未被修改。`
+      : `文件大小超过侧栏内置预览的安全上限（${viewerFormatBytes(limit)}）。OpenSKP 需要把整个模型展开到渲染进程内存，超大文件可能导致 DSH 界面崩溃，因此没有加载这个文件；文件保持只读，未被修改。`,
+  );
+  let pageBytes = READ_PAGE_BYTES;
+  let offset = 0;
+  let total;
+  let version;
+  let absolutePath;
+  let eof = false;
+  const chunks = [];
+
+  // Validate one returned byte window, track the file version/size and append
+  // it in order. Every parallel response goes through the same checks.
+  const acceptWindow = (value, expectedOffset) => {
+    const data = viewerBytes(value.data);
+    if (typeof value.offset === 'number' && value.offset !== expectedOffset) {
+      throw new Error('主机返回了错误区间的数据，请重试。');
+    }
+    if (typeof value.absolutePath === 'string' && value.absolutePath && absolutePath === undefined) absolutePath = value.absolutePath;
+    if (typeof value.version === 'string' && value.version) {
+      if (version === undefined) version = value.version;
+      else if (version !== value.version) throw changed();
+    }
+    if (typeof value.bytes === 'number' && Number.isFinite(value.bytes) && value.bytes >= 0) {
+      if (total === undefined) total = value.bytes;
+      else if (total !== value.bytes) throw changed();
+    }
+    if (typeof total === 'number' && offset === 0 && total > limit) throw overLimit(total);
+    if (data.byteLength > 0) {
+      const next = offset + data.byteLength;
+      if (next > limit) throw overLimit();
+      chunks.push(data);
+      offset = next;
+    }
+    return data;
+  };
+
+  // The first response tells us the total size and version. If this host has a
+  // smaller byte-window cap, halve the request until it is accepted.
+  let first;
+  for (;;) {
+    try {
+      first = await readModelWindow(workspaceFiles, sessionId, resolved, { offset: 0, length: pageBytes }, signal);
+      break;
+    } catch (error) {
+      if (isByteCapError(error) && pageBytes > MIN_READ_PAGE_BYTES) {
+        pageBytes = Math.max(MIN_READ_PAGE_BYTES, Math.floor(pageBytes / 2));
+        continue;
+      }
+      throw error;
+    }
   }
-  if (!eof) {
-    throw new Error(`文件过大或读取被截断：已读取 ${offset} 字节${typeof total === 'number' ? ` / 共 ${total} 字节` : ''}。`);
+  const firstData = acceptWindow(first, 0);
+  if (typeof first.eof === 'boolean') eof = first.eof;
+  else eof = typeof total === 'number' ? offset >= total : firstData.byteLength < pageBytes;
+  if (eof) {
+    if (typeof total === 'number' && offset < total) throw incomplete();
+    if (offset === 0 && total === undefined) eof = firstData.byteLength < pageBytes;
+  } else if (firstData.byteLength === 0) {
+    throw new Error(`文件读取不完整：在 ${offset} 字节处主机没有返回更多数据。`);
   }
+
+  // The remaining pages are independent. Once the first page is here, fetch
+  // them in small bounded parallel batches instead of paying one round-trip
+  // per 2 MiB page (a 90 MB file used to be 42 sequential host calls).
+  const READ_CONCURRENCY = 6;
+  while (!eof && typeof total === 'number' && offset < total) {
+    const batch = [];
+    let cursor = offset;
+    while (batch.length < READ_CONCURRENCY && cursor < total) {
+      const length = Math.min(pageBytes, total - cursor);
+      batch.push({ offset: cursor, length });
+      cursor += length;
+    }
+    const values = await Promise.all(batch.map((range) => readModelWindow(workspaceFiles, sessionId, resolved, range, signal)));
+    for (let i = 0; i < batch.length; i += 1) {
+      const expected = batch[i];
+      const value = values[i];
+      const data = acceptWindow(value, expected.offset);
+      if (data.byteLength !== expected.length) {
+        throw new Error(`文件读取不完整：已读取 ${offset} 字节，共 ${total} 字节。`);
+      }
+      let pageEof;
+      if (typeof value.eof === 'boolean') pageEof = value.eof;
+      else pageEof = data.byteLength < expected.length || expected.offset + data.byteLength >= total;
+      if (pageEof && offset < total) throw incomplete();
+    }
+    notify();
+  }
+  if (typeof total === 'number') eof = offset >= total;
+
+  // Tolerate a host that never reports `bytes`: finish sequentially.
+  while (!eof) {
+    let value;
+    for (;;) {
+      try {
+        value = await readModelWindow(workspaceFiles, sessionId, resolved, { offset, length: pageBytes }, signal);
+        break;
+      } catch (error) {
+        if (isByteCapError(error) && pageBytes > MIN_READ_PAGE_BYTES) {
+          pageBytes = Math.max(MIN_READ_PAGE_BYTES, Math.floor(pageBytes / 2));
+          continue;
+        }
+        throw error;
+      }
+    }
+    const data = acceptWindow(value, offset);
+    if (typeof value.eof === 'boolean') {
+      eof = value.eof;
+    } else {
+      // Older host without a boolean eof: infer from the size or a short window.
+      eof = typeof total === 'number' ? offset >= total : data.byteLength < pageBytes;
+    }
+    if (eof) {
+      if (typeof total === 'number' && offset < total) throw incomplete();
+      if (offset === 0 && total === undefined) eof = data.byteLength < pageBytes;
+      break;
+    }
+    notify();
+    if (data.byteLength === 0) {
+      throw new Error(`文件读取不完整：在 ${offset} 字节处主机没有返回更多数据。`);
+    }
+  }
+  notify();
+
   let bytes;
   if (chunks.length === 1) {
     bytes = chunks[0];
@@ -1491,24 +1803,242 @@ async function readWorkspaceSkpBytes(ctx, path, scope, signal) {
   }
   return {
     bytes,
-    byteLength: typeof total === 'number' && total >= bytes.byteLength ? total : bytes.byteLength,
-    absolutePath: value.absolutePath || resolved,
+    byteLength: offset,
+    absolutePath: absolutePath || resolved,
+    version,
   };
 }
 
 async function loadSkpForBetterSidebar(ctx, path, scope, signal) {
   try {
-    const file = await readWorkspaceSkpBytes(ctx, path, scope, signal);
-    return { ok: true, ...file };
+    const kind = /\.hew(?:$|[?#])/i.test(String(path || '')) ? 'hew' : 'skp';
+    const file = await readWorkspaceModelFile(
+      ctx, path, scope, signal, undefined,
+      kind === 'skp' ? { limitBytes: MAX_INLINE_SKP_BYTES } : {},
+    );
+    return { ok: true, kind, ...file };
   } catch (error) {
     return { ok: false, error: viewerErrorText(error) };
   }
 }
 
+let hewViewerModulePromise = null;
+
+/** Import the unmodified official Hew web viewer served by the plugin host. */
+function loadHewViewerModule() {
+  if (!hewViewerModulePromise) {
+    hewViewerModulePromise = import(/* webpackIgnore: true */ `${HEW_API}/viewer/hew-viewer.js`).catch((error) => {
+      hewViewerModulePromise = null;
+      throw error;
+    });
+  }
+  return hewViewerModulePromise;
+}
+
+/**
+ * Render a .hew with the official Hew web viewer. The bytes are read through
+ * DSH and handed to the viewer as a Blob; the viewer (and its wasm) is served
+ * from our own plugin host route, so it also works without a CDN or internet.
+ */
+function HewBytesDocument({ bytes, fileName, t, onRetry, readError = null, embedded = false }) {
+  const hostRef = useRef(null);
+  const [phase, setPhase] = useState(() => (readError || !bytes ? { phase: 'error', message: readError || null } : { phase: 'loading' }));
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (readError || !bytes) {
+      setPhase({ phase: 'error', message: readError || null });
+      return undefined;
+    }
+    let cancelled = false;
+    let objectUrl = null;
+    let element = null;
+    setPhase({ phase: 'loading' });
+    loadHewViewerModule().then(() => {
+      if (cancelled) return;
+      const host = hostRef.current;
+      if (!host) {
+        setPhase({ phase: 'error', message: '查看器容器尚未就绪，请重试。' });
+        return;
+      }
+      try {
+        objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+        element = document.createElement('hew-viewer');
+        element.setAttribute('autoload', '');
+        element.setAttribute('view', 'fit');
+        element.setAttribute('theme', 'auto');
+        element.setAttribute('lang', 'en');
+        element.setAttribute('aria-label', fileName);
+        element.setAttribute('src', objectUrl);
+        host.replaceChildren(element);
+        setPhase({ phase: 'viewing' });
+      } catch (error) {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+        element = null;
+        setPhase({ phase: 'error', message: viewerErrorText(error) });
+      }
+    }).catch((error) => {
+      if (!cancelled) setPhase({ phase: 'error', message: `Hew 查看器模块加载失败：${viewerErrorText(error)}` });
+    });
+    return () => {
+      cancelled = true;
+      try { if (element && element.parentNode) element.parentNode.removeChild(element); } catch { /* ignore */ }
+      if (objectUrl) {
+        try { URL.revokeObjectURL(objectUrl); } catch { /* ignore */ }
+      }
+    };
+  }, [bytes, readError, reloadKey]);
+
+  const retry = () => {
+    if (typeof onRetry === 'function') onRetry();
+    else setReloadKey((k) => k + 1);
+  };
+
+  return (
+    <div className={`skp-root${embedded ? ' is-embedded' : ''}`} data-dsh-su-studio={embedded ? 'better-sidebar' : 'true'}>
+      <style>{CSS}</style>
+      <div ref={hostRef} className="hew-embed" data-hew-embed="true" />
+      {phase.phase === 'loading' && (
+        <div className="skp-state" role="status" aria-live="polite">
+          <div className="skp-spinner" aria-hidden="true" />
+          <div className="skp-state-title">{t('loading.hew')}</div>
+          <div className="skp-state-sub">{fileName} — {t('loading.hewSub')}</div>
+        </div>
+      )}
+      {phase.phase === 'error' && (
+        <div className="skp-state" role="alert">
+          <div className="skp-state-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3 2.8 19.2h18.4L12 3Z" />
+              <path d="M12 9.2v4.6" />
+              <circle cx="12" cy="16.5" r="0.6" fill="currentColor" stroke="none" />
+            </svg>
+          </div>
+          <div className="skp-state-title">{t('error.hewTitle')}</div>
+          <div className="skp-state-sub">{fileName} — {t('error.hewHint')}</div>
+          {phase.message && (
+            <details style={{ maxWidth: '100%' }}>
+              <summary style={{ cursor: 'pointer', color: 'var(--skp-text3)', fontSize: 10.5, marginBottom: 6 }}>{t('error.detail')}</summary>
+              <pre className="skp-err-detail">{phase.message}</pre>
+            </details>
+          )}
+          {bytes && (
+            <div className="skp-state-actions">
+              <button type="button" className="skp-btn" onClick={retry}>{t('error.retry')}</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Body for DSH's renderer document preview. DSH calls `loaded()` only after
+ * the body has everything it needs, so a large file no longer goes through the
+ * 32 MiB one-shot bytes transport. DSH keeps the previous page visible while
+ * we read; the tab's signal cancels the read when the tab closes.
+ */
+function RemoteModelDocument({ props, kind, t, fileName }) {
+  const request = props.content && props.content.kind === 'renderer' ? props.content : null;
+  const tabInfo = typeof props.useTabInfo === 'function' ? props.useTabInfo() : null;
+  const liveSignal = tabInfo && tabInfo.tab ? tabInfo.tab.signal : undefined;
+  const revision = request ? request.revision : null;
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState({ phase: 'loading', loaded: 0, total: undefined });
+
+  useEffect(() => {
+    if (!request) {
+      setState({ phase: 'error', message: '当前文件预览没有提供可读取的文件内容。' });
+      return undefined;
+    }
+    const parsed = parseHostFileAddress(props.resourceAddress);
+    if (!parsed) {
+      try { request.failed(); } catch { /* ignore */ }
+      setState({ phase: 'error', message: `无法从预览地址确定会话与文件路径：${String(props.resourceAddress || '（空）')}` });
+      return undefined;
+    }
+    const controller = new AbortController();
+    let signal = controller.signal;
+    if (liveSignal) {
+      try { signal = AbortSignal.any([controller.signal, liveSignal]); } catch { /* fall back to our own controller */ }
+    }
+    let active = true;
+    setState({ phase: 'loading', loaded: 0, total: undefined });
+    readWorkspaceModelFile(
+      hostCtx, parsed.path, { sessionId: parsed.sessionId }, signal,
+      (progress) => { if (active) setState({ phase: 'loading', loaded: progress.loaded, total: progress.total }); },
+      kind === 'skp' ? { limitBytes: MAX_INLINE_SKP_BYTES } : {},
+    ).then((file) => {
+      if (!active || signal.aborted) return;
+      try { request.loaded(file.version || ''); } catch (error) { console.warn('[su-studio] document loaded callback failed:', error); }
+      setState({ phase: 'ready', file });
+    }).catch((error) => {
+      if (!active) return;
+      if (signal.aborted) return;
+      active = false;
+      try { request.failed(); } catch { /* ignore */ }
+      setState({ phase: 'error', message: viewerErrorText(error) });
+    });
+    return () => { active = false; controller.abort(); };
+  }, [revision, props.resourceAddress, kind, liveSignal, attempt]);
+
+  const retry = () => {
+    if (request && typeof request.reload === 'function') {
+      try { request.reload(); return; } catch { /* fall through to a local retry */ }
+    }
+    setAttempt((n) => n + 1);
+  };
+
+  if (state.phase === 'loading') {
+    return <ReaderStatus t={t} fileName={fileName} progress={{ loaded: state.loaded, total: state.total }} hew={kind === 'hew'} />;
+  }
+  if (state.phase === 'error') {
+    return <ReaderStatus t={t} fileName={fileName} error={state.message} onRetry={retry} hew={kind === 'hew'} />;
+  }
+  const file = state.file;
+  if (kind === 'hew') {
+    return <HewBytesDocument bytes={file.bytes} fileName={fileName} t={t} onRetry={retry} />;
+  }
+  return (
+    <SkpBytesDocument
+      bytes={file.bytes}
+      byteLength={file.byteLength}
+      fileName={fileName}
+      t={t}
+      onRetry={retry}
+    />
+  );
+}
+
+export function SkpDocumentBody(props) {
+  const t = useTranslator(props.t);
+  const fileName = useMemo(() => fileNameFromAddress(props.resourceAddress || 'model.skp'), [props.resourceAddress]);
+  if (props.content && props.content.kind === 'renderer') {
+    return <RemoteModelDocument props={props} kind="skp" t={t} fileName={fileName} />;
+  }
+  const bytes = props.content && props.content.kind === 'bytes' ? props.content.data : null;
+  return (
+    <SkpBytesDocument
+      bytes={bytes}
+      byteLength={bytes ? bytes.byteLength : undefined}
+      fileName={fileName}
+      t={t}
+    />
+  );
+}
+
+export function HewDocumentBody(props) {
+  const t = useTranslator(props.t);
+  const fileName = useMemo(() => fileNameFromAddress(props.resourceAddress || props.path || 'model.hew'), [props.resourceAddress, props.path]);
+  return <RemoteModelDocument props={props} kind="hew" t={t} fileName={fileName} />;
+}
+
 /**
  * File-viewer component for better-sidebar's `registerFileViewer` extension
  * point. It receives the bytes returned by load() in props.customData and
- * reuses the exact same OpenSKP + three.js view as the native DSH preview.
+ * renders .skp with OpenSKP + three.js, or .hew with the official Hew viewer.
  */
 export function SkpFileViewerBody(props) {
   const rawT = useMemo(() => {
@@ -1519,18 +2049,24 @@ export function SkpFileViewerBody(props) {
     } catch { return undefined; }
   }, [props.ctx]);
   const t = useTranslator(rawT);
-  const fileName = useMemo(
-    () => fileNameFromAddress(props.path || props.title || 'model.skp'),
-    [props.path, props.title],
-  );
-  const data = props.customData;
+  const sourceName = props.path || props.title || 'model.skp';
+  const fileName = useMemo(() => fileNameFromAddress(sourceName), [sourceName]);
+  const isHew = props.customData && typeof props.customData === 'object' && props.customData.kind
+    ? props.customData.kind === 'hew'
+    : /\.hew(?:$|[?#])/i.test(sourceName);
   const common = { fileName, t, onRetry: props.onReload, embedded: true };
-  if (!data || typeof data !== 'object') {
-    return <SkpBytesDocument {...common} bytes={null} />;
+  if (!props.customData || typeof props.customData !== 'object') {
+    return isHew
+      ? <HewBytesDocument {...common} bytes={null} readError="没有收到文件字节。" />
+      : <SkpBytesDocument {...common} bytes={null} />;
   }
+  const data = props.customData;
   if (data.ok !== true) {
-    return <SkpBytesDocument {...common} bytes={null} readError={data.error || '读取失败'} />;
+    return isHew
+      ? <HewBytesDocument {...common} bytes={null} readError={data.error || '读取失败'} />
+      : <SkpBytesDocument {...common} bytes={null} readError={data.error || '读取失败'} />;
   }
+  if (isHew) return <HewBytesDocument {...common} bytes={data.bytes} />;
   return <SkpBytesDocument {...common} bytes={data.bytes} byteLength={data.byteLength} />;
 }
 
@@ -1539,21 +2075,35 @@ export const inject = ['slots', 'locale', 'documentPreviews', 'remote', 'remote.
 
 export function apply(ctx) {
   hostCtx = ctx;
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-skp-viewer: locale');
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-su-studio: locale');
   ctx.effect(() => ctx.documentPreviews.register({
     id: ID,
     extensions: ['skp'],
     binaryExtensions: ['skp'],
     priority: 'extension',
     title: () => ctx.locale.bind(NS)('viewer.title'),
-    loading: 'bytes-complete',
+    loading: 'renderer',
     wrap: false,
-  }), 'dsh-skp-viewer: document preview metadata');
+  }), 'dsh-su-studio: document preview metadata');
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({
     name: 'sidebar.right.tab.document',
     key: ID,
     locale: NS,
-  }, SkpDocumentBody)), 'dsh-skp-viewer: document body');
+  }, SkpDocumentBody)), 'dsh-su-studio: document body');
+  ctx.effect(() => ctx.documentPreviews.register({
+    id: HEW_DOC_ID,
+    extensions: ['hew'],
+    binaryExtensions: ['hew'],
+    priority: 'extension',
+    title: () => ctx.locale.bind(NS)('hew.viewer.title'),
+    loading: 'renderer',
+    wrap: false,
+  }), 'dsh-su-studio: Hew document preview metadata');
+  ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({
+    name: 'sidebar.right.tab.document',
+    key: HEW_DOC_ID,
+    locale: NS,
+  }, HewDocumentBody)), 'dsh-su-studio: Hew document body');
 
   // Hew integration: a right-sidebar tab that launches the official Hew
   // build, attaches the floating Chinese overlay and manages official updates.
@@ -1567,15 +2117,15 @@ export function apply(ctx) {
       title: () => ctx.locale.bind(NS)('hew.title'),
       description: () => ctx.locale.bind(NS)('hew.guide'),
     }],
-  }), 'dsh-skp-viewer: Hew tab type');
+  }), 'dsh-su-studio: Hew tab type');
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab',
     key: HEW_TAB_ID,
     locale: NS,
-  }, HewPanel)), 'dsh-skp-viewer: Hew panel body');
+  }, HewPanel)), 'dsh-su-studio: Hew panel body');
 
-  // Optional integration: when dsh-better-sidebar is installed, claim .skp in
-  // its file tree so its editor does not fall through to the text viewer.
+  // Optional integration: when dsh-better-sidebar is installed, claim .skp and
+  // .hew in its file tree so its editor does not fall through to the text viewer.
   // ctx.inject waits for the optional service and tears the seat down if the
   // plugin is disabled or removed.
   if (typeof ctx.inject === 'function') {
@@ -1587,7 +2137,7 @@ export function apply(ctx) {
       return sidebar.registerFileViewer({
         id: `${ID}:file`,
         title: () => ctx.locale.bind(NS)('viewer.title'),
-        exts: ['skp'],
+        exts: ['skp', 'hew'],
         priority: 100,
         fetchStrategy: 'custom',
         load: (path, scope, signal) => loadSkpForBetterSidebar(injected, path, scope, signal),
@@ -1596,6 +2146,6 @@ export function apply(ctx) {
     });
     ctx.effect(() => () => {
       try { if (seat && typeof seat.dispose === 'function') seat.dispose(); } catch { /* ignore */ }
-    }, 'dsh-skp-viewer: better-sidebar file viewer');
+    }, 'dsh-su-studio: better-sidebar file viewer');
   }
 }

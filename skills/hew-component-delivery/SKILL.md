@@ -7,7 +7,7 @@ description: "Hew 主线建模与 .skp 交付规范（Kickoff 规格、组件树
 
 本技能是 [sketchup-component-delivery] 的 **Hew 主线版本**。用于：用户给参考图或文字描述 → AI 用 Hew 建模 → 用户验收「结构是否正确、建模习惯是否正确」→ 通过后用户在 SketchUp 中手动修改。交付物是 **`.skp`**，同时保留 `.hew` 母版。原 `sketchup-component-delivery` 继续用于直接在原生 SketchUp 里整理/建模的旧路径；本技能用于 Hew 主线。
 
-本技能随 `dsh-skp-viewer` 仓库公开。文中提到的 `work/`、`tasks/`、`materials/`、`deliverables/` 都是具体项目里的工作目录，由 AI 在项目根目录下创建；不需要修改 Hew 本体。
+本技能随 `dsh-su-studio`（SU 建模工作台）仓库公开。文中提到的 `work/`、`tasks/`、`materials/`、`deliverables/` 都是具体项目里的工作目录，由 AI 在项目根目录下创建；不需要修改 Hew 本体。
 
 ## 0. 铁律（动第一笔几何之前）
 

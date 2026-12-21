@@ -80,6 +80,7 @@ export const CSS = `
 }
 .skp-verdict.pass { color: #22c55e; color: color-mix(in srgb, var(--skp-good) 76%, var(--skp-text)); background: rgba(34, 197, 94, 0.1); border-color: rgba(34, 197, 94, 0.25); }
 .skp-verdict.warn { color: #f59e0b; color: color-mix(in srgb, var(--skp-warn) 78%, var(--skp-text)); background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.26); }
+.skp-verdict.quick { color: #60a5fa; color: color-mix(in srgb, var(--skp-info) 72%, var(--skp-text)); background: rgba(96, 165, 250, 0.1); border-color: rgba(96, 165, 250, 0.24); }
 .skp-verdict:hover { filter: brightness(1.08); }
 .skp-verdict:focus-visible, .skp-tab:focus-visible, .skp-tool:focus-visible, .skp-mini-btn:focus-visible, .skp-btn:focus-visible, .skp-twisty:focus-visible { outline: 2px solid var(--skp-accent); outline-offset: 1px; }
 .skp-verdict-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 22%, transparent); }
@@ -87,6 +88,7 @@ export const CSS = `
 .skp-meta-sep { opacity: 0.45; }
 
 .skp-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.skp-stats.is-quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .skp-stat {
   min-width: 0; padding: 4px 6px 5px; border-radius: 8px;
   border: 1px solid var(--skp-border-soft);
@@ -251,6 +253,7 @@ export const CSS = `
   background: color-mix(in srgb, var(--skp-text) 3%, transparent);
   color: var(--skp-text3); font-size: 10.5px; line-height: 1.55;
 }
+.skp-btn:disabled { opacity: 0.55; cursor: default; }
 
 .skp-mat-summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; color: var(--skp-text2); font-size: 11px; }
 .skp-mat-list { display: flex; flex-direction: column; gap: 4px; }
@@ -372,6 +375,21 @@ export const CSS = `
 .hew-state-title { font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--skp-text); }
 .hew-state-detail { max-width: 360px; font-size: 10.5px; line-height: 1.55; color: var(--skp-text3); overflow-wrap: anywhere; }
 .hew-spinner { width: 22px; height: 22px; border: 2px solid var(--skp-border); border-top-color: var(--skp-accent); border-radius: 50%; animation: skp-spin 0.8s linear infinite; }
+
+/* Official Hew web viewer (vendor/hew/viewer): fill the available pane. */
+.hew-embed { position: relative; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; display: flex; }
+.hew-embed hew-viewer {
+  display: block;
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: auto;
+  background: var(--skp-bg);
+}
+.hew-embed hew-viewer:not(:defined) { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .skp-spinner, .hew-spinner { animation-duration: 1.6s; }

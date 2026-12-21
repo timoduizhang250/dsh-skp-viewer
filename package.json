@@ -1,6 +1,6 @@
 {
-  "name": "dsh-skp-viewer",
-  "version": "0.4.1",
+  "name": "dsh-su-studio",
+  "version": "0.5.0",
   "license": "AGPL-3.0-only",
   "author": "timoduizhang250",
   "homepage": "https://github.com/timoduizhang250/dsh-skp-viewer#readme",
@@ -20,7 +20,7 @@
     "viewer"
   ],
   "type": "module",
-  "description": "Use Hew in DSH to model AI-editable .skp deliverables, view .skp files in the DSH sidebar, manage embedded Hew 1.5.2, floating Simplified Chinese overlay, official Hew updates, and the hew-component-delivery modeling skill.",
+  "description": "SU 建模工作台 for DSH: model with the bundled Hew engine, preview .skp and .hew files in the sidebar, manage embedded Hew 1.5.2 with a floating Simplified Chinese overlay and official updates, and follow the hew-component-delivery modeling skill.",
   "engines": {
     "node": ">=20"
   },
@@ -48,6 +48,12 @@
     "cordis.patch.yml",
     "locale/*.json",
     "licenses",
+    "vendor/hew/viewer/hew-viewer.js",
+    "vendor/hew/viewer/hew-viewer.wasm",
+    "vendor/hew/viewer/LICENSE",
+    "vendor/hew/viewer/LICENSE-EXCEPTION",
+    "vendor/hew/viewer/THIRD-PARTY-NOTICES.txt",
+    "vendor/hew/viewer/README.txt",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "icon.svg",

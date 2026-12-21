@@ -2,6 +2,29 @@
 
 本项目遵循语义化版本；日期为发布/修订日期。
 
+## 0.5.0 — 2026-12-21
+
+### Changed
+
+- **更名重新定位为 SU 建模工作台**：插件包名、host id、client bundle 导出的 `name`、`id` 与路由前缀全部由 `dsh-skp-viewer` 改为 `dsh-su-studio`；中文显示名为「SU 建模工作台」，文档预览标题为「SU 模型预览」。插件本质上是围绕 SketchUp 建模工作流的建模工具，不再只以 SKP 查看器命名。
+- **升级兼容**：继续读取旧环境变量 `DSH_SKP_VIEWER_HOME` 与旧状态目录 `%LOCALAPPDATA%\dsh-skp-viewer`，新增 `DSH_SU_STUDIO_HOME` 作为首选覆盖；已有中文浮层偏好与更新缓存无需迁移。GitHub 仓库地址与源码目录暂不强制更名。
+- **查看器标题与界面文案**：`viewer.title` 改为「SU 模型预览 / SU Model Preview」；标题、错误提示与 README 说明覆盖 `.skp` 与 `.hew` 两种只读预览。
+- **加快 `.skp` 打开速度**：首次打开跳过重复的原始模型解析，直接由 `buildScene({includeCurveSets:false})` 构建渲染场景并给出快速预览；原始 `parse()` 与完整 8 项结构体检改为在用户点击「运行完整结构体检」时按需执行，不重建 GLB。分页读取在拿到第一页总大小后以最多 6 路并发下载剩余窗口，并按偏移拼回原字节顺序。同机同一样本（86,979,609 字节）三次实测打开耗时从约 8.8 秒降至 5.88–5.96 秒，约快 33%；首次预览的解析耗时约 7.1 秒降至 4.4–4.5 秒。
+
+### Added
+
+- **`.hew` 只读预览**：内置官方 Hew Viewer 1.5.2 静态资源（`vendor/hew/viewer/`：`hew-viewer.js`、`hew-viewer.wasm`、官方许可证与第三方声明），由 host 同源 `/dsh-su-studio/hew/viewer/*` 路由提供；在 DSH 侧栏用官方 WebAssembly/WebGL 查看器渲染 `.hew`，支持旋转、平移、缩放与 X-ray，文件不上传、只读、不写回。
+- **分页读取**：`.skp` / `.hew` 的 DSH 原生预览改用 `loading: 'renderer'`，由正文通过 `workspaceFiles.readBytes` 的 `range` 分页读取（初始 2 MiB 窗口，宿主上限更小时自动对半缩小，失败可重试），不再经过 32 MiB 整文件传输。
+- **大文件安全阈值**：`.skp` 浏览器内解析设 100 MiB 安全上限；超过时给出明确错误详情，避免尝试分配可能耗尽渲染进程内存的巨大 GLB。
+- 测试用 `test/.output/large-check.mjs` 与浏览器基准脚本，可对 83 MB 真实样本验证 DSH 风格分页读取与渲染。
+
+### Fixed
+
+- **修复约 83 MB 的 `.skp` 在 DSH 中报错 `exceeds the 33554432 byte full-file cap`**：旧实现让 DSH 以无 range 的 `readBytes` 一次性读取并由宿主校验 32 MiB 整文件上限，因此较大的真实 `.skp` 永远打不开。新实现分页读取后，87 MB 的 `林间温馨童话木屋_L型童话改版.skp` 在浏览器 harness 中可正常显示（优化后约 5.9 秒，JS 堆约 1.3–1.4 GB）。better-sidebar 读取路径同步支持分页、并发与自动缩窗。
+- **修复 `.hew` 在 DSH 侧栏无法预览**：提供官方 Hew Viewer 资源与 `.hew` 预览注册（`extensions: ['hew']`、`binaryExtensions: ['hew']`），加载失败时显示中文错误面板、错误详情与重试按钮。
+- 修复文档预览正文忽略 `content.kind === 'renderer'`、忽略 `tab.signal`、未调用 `loaded()` / `failed()` / `reload()` 的问题；切标签/关闭标签会取消读取，重试走 `request.reload()` 并重新读取。
+- 修复大文件读取时把完整副本再 `.slice()` 一次造成的内存翻倍；改由分页缓冲直接拼接为最终 `Uint8Array`。
+
 ## 0.4.1 — 2026-12-19
 
 ### Changed

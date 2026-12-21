@@ -1,16 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 // Load the *shipped* lib/client.js through a DSH-shaped module loader. This is
 // deliberately not an import of src/client.tsx: the browser test must exercise
 // the exact artifact DSH loads, including its bundling and exports.
 const loadedModule = (window as any).__SKP_MODULE__;
-if (!loadedModule || loadedModule.id !== 'dsh-skp-viewer') throw new Error('lib/client.js did not register with __ModuleLoader__');
+if (!loadedModule || loadedModule.id !== 'dsh-su-studio') throw new Error('lib/client.js did not register with __ModuleLoader__');
 const clientExports = loadedModule.factory((id: string) => {
   if (id === 'react') return React;
   throw new Error('unexpected runtime require: ' + id);
 });
 const SkpDocumentBody = clientExports.SkpDocumentBody;
+const HewDocumentBody = clientExports.HewDocumentBody;
 const SkpFileViewerBody = clientExports.SkpFileViewerBody;
 const HewPanel = clientExports.HewPanel;
 
@@ -22,6 +23,8 @@ const fileMap: Record<string, string> = {
   native: '/samples/Tidewatch_Cottage.su-native.skp',
   uv: '/samples/uv-probe.skp',
   uv2020: '/samples/uv-probe-2020.skp',
+  hewmodel: '/samples/Tidewatch_Cottage.hew',
+  large: '/samples/benchmark-large.skp',
 };
 const address = fileMap[sample] || fileMap.hew;
 const theme = params.get('theme') || 'dark';
@@ -83,8 +86,8 @@ function HewHarness() {
     }
     window.fetch = (async (url: any) => {
       const target = String(url);
-      if (target.includes('/dsh-skp-viewer/hew/status')) return { ok: true, status: 200, json: async () => base } as any;
-      if (target.includes('/dsh-skp-viewer/hew/action')) return { ok: true, status: 200, json: async () => ({ ok: true, message: '操作已提交（harness mock）' }) } as any;
+      if (target.includes('/dsh-su-studio/hew/status')) return { ok: true, status: 200, json: async () => base } as any;
+      if (target.includes('/dsh-su-studio/hew/action')) return { ok: true, status: 200, json: async () => ({ ok: true, message: '操作已提交（harness mock）' }) } as any;
       return originalFetch(url);
     }) as typeof fetch;
     (window as any).__HARNESS__ = { mode: 'hew-panel', scenario };
@@ -117,6 +120,17 @@ function Harness() {
   }, []);
   if (error) return <pre id="harness-error">{error}</pre>;
   if (!bytes) return <div id="harness-loading">fetching {address} …</div>;
+  const isHew = /\.hew(?:$|[?#])/i.test(address);
+  if (mode === 'remote') {
+    return (
+      <RemoteHarness
+        bytes={bytes}
+        kind={isHew ? 'hew' : 'skp'}
+        fault={params.get('fault') || ''}
+        fileName={isHew ? 'Tidewatch_Cottage.hew' : 'model.skp'}
+      />
+    );
+  }
   if (mode === 'better') {
     // Mimic better-sidebar's editorMain: a non-positioned flex column. The
     // embedded root must fill this box through its own relative/flex rules.
@@ -130,8 +144,8 @@ function Harness() {
           <SkpFileViewerBody
             ctx={fakeCtx}
             path={address}
-            title="Tidewatch_Cottage.skp"
-            customData={{ ok: true, bytes, byteLength: bytes.byteLength }}
+            title={isHew ? 'Tidewatch_Cottage.hew' : 'Tidewatch_Cottage.skp'}
+            customData={{ ok: true, kind: isHew ? 'hew' : 'skp', bytes, byteLength: bytes.byteLength }}
             onReload={() => {}}
           />
         </div>
@@ -139,6 +153,95 @@ function Harness() {
     );
   }
   return <SkpDocumentBody resourceAddress={address} content={{ kind: 'bytes', data: bytes }} t={undefined} />;
+}
+
+function installMockHost(readBytes: any) {
+  const noop = () => {};
+  clientExports.apply({
+    effect(fn: any) { const result = fn(); return typeof result === 'function' ? result : noop; },
+    locale: { register() { return noop; }, bind() { return (key: string) => key; } },
+    documentPreviews: { register() { return noop; } },
+    slots: { inject(_name: string, cb: any) { return cb(); }, register() { return noop; } },
+    sidebarRightTabs: { register() { return noop; } },
+    sidebarRight: { openTab() { return {}; } },
+    remote: { workspaceFiles: { readBytes } },
+    inject(_names: string[], cb: any) {
+      return cb({ remote: { workspaceFiles: { readBytes } }, get() { return undefined; } });
+    },
+  });
+}
+
+/**
+ * Exercise the real DSH "renderer" document path in the harness: the same
+ * bytes are served through a mock of the public workspaceFiles Remote with
+ * bounded 2 MiB windows, and DSH's loaded/failed/reload callbacks are tracked.
+ */
+function RemoteHarness({ bytes, kind, fault, fileName }: { bytes: Uint8Array; kind: 'skp' | 'hew'; fault: string; fileName: string }) {
+  const [revision, setRevision] = useState(1);
+  const [loadedVersion, setLoadedVersion] = useState('');
+  const [failed, setFailed] = useState(false);
+  const tabController = useRef<AbortController | null>(null);
+  const signal = useMemo(() => {
+    const controller = new AbortController();
+    tabController.current = controller;
+    return controller.signal;
+  }, []);
+  useEffect(() => () => { tabController.current?.abort(); }, []);
+  const readBytes = useMemo(() => {
+    let calls = 0;
+    return async (_sessionId: string, path: string, options: any, abortSignal?: AbortSignal) => {
+      calls += 1;
+      (window as any).__REMOTE_READ_CALLS__ = calls;
+      await new Promise<void>((resolve, reject) => {
+        if (abortSignal?.aborted) { reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); return; }
+        const timer = setTimeout(resolve, 4);
+        abortSignal?.addEventListener('abort', () => { clearTimeout(timer); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); }, { once: true });
+      });
+      if (!options || !options.range) {
+        return { ok: false, error: { code: 'workspace-file/too-large', message: `"${path}" exceeds the 33554432 byte full-file cap` } };
+      }
+      if (fault === 'first' && calls === 1) return { ok: false, error: { message: '模拟读取失败（第一次）' } };
+      if (fault === 'huge') {
+        return { ok: true, value: { data: new Uint8Array(0), bytes: 100 * 1024 * 1024 + 1, eof: false, version: 'huge-v1', absolutePath: path } };
+      }
+      if (options.range.length > 2 * 1024 * 1024) {
+        return { ok: false, error: { code: 'workspace-file/too-large', message: `${options.range.length} bytes exceed the ${2 * 1024 * 1024} byte cap` } };
+      }
+      const { offset, length } = options.range;
+      const data = bytes.slice(offset, offset + length);
+      return {
+        ok: true,
+        value: {
+          data, bytes: bytes.byteLength, eof: offset + data.byteLength >= bytes.byteLength,
+          version: 'harness-v1', absolutePath: path, offset,
+        },
+      };
+    };
+  }, [bytes, fault]);
+  useMemo(() => { installMockHost(readBytes); }, [readBytes]);
+  const resourceAddress = `dsh-resource://file/session/harness/${encodeURIComponent('C:')}/${encodeURIComponent('harness')}/${encodeURIComponent(fileName)}`;
+  const request = useMemo(() => ({
+    kind: 'renderer' as const,
+    revision,
+    loaded(version: string) { setLoadedVersion(String(version || 'loaded')); },
+    failed() { setFailed(true); },
+    reload() { setFailed(false); setLoadedVersion(''); setRevision((value) => value + 1); },
+  }), [revision]);
+  useEffect(() => {
+    (window as any).__REMOTE_HARNESS__ = { state: loadedVersion ? 'loaded' : failed ? 'failed' : 'loading', loadedVersion, failed, revision, calls: (window as any).__REMOTE_READ_CALLS__ || 0 };
+  }, [loadedVersion, failed, revision]);
+  const props = {
+    resourceAddress,
+    content: request,
+    useTabInfo: () => ({ tab: { id: 'harness-tab', signal } }),
+    t: undefined,
+  };
+  return (
+    <div style={{ height: '100vh', position: 'relative' }}>
+      {kind === 'hew' ? <HewDocumentBody {...props} /> : <SkpDocumentBody {...props} />}
+      <div id="remote-status" style={{ display: 'none' }}>{JSON.stringify({ loadedVersion, failed, revision })}</div>
+    </div>
+  );
 }
 
 window.addEventListener('error', (ev) => {

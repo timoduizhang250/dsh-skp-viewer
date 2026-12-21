@@ -1,6 +1,6 @@
 # Contributing
 
-感谢愿意改进 `dsh-skp-viewer`。提交贡献即表示你同意以 **AGPL-3.0-only** 发布你的贡献。
+感谢愿意改进 `dsh-su-studio`（SU 建模工作台）。提交贡献即表示你同意以 **AGPL-3.0-only** 发布你的贡献。
 
 ## 开发环境
 

@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`dsh-skp-viewer` is licensed under **AGPL-3.0-only**. The full project license is in
+`dsh-su-studio` is licensed under **AGPL-3.0-only**. The full project license is in
 [`LICENSE`](LICENSE). This file records the third-party components distributed with the
 plugin and the license texts that accompany them.
 
@@ -21,6 +21,24 @@ The plugin redistributes the following **unmodified official** Hew 1.5.2 Windows
 
 The plugin does not modify or repackage the Hew executables. The Simplified Chinese UI
 overlay is a runtime script injected into Hew's WebView2 page.
+
+## Bundled official Hew web viewer
+
+The `.hew` sidebar preview redistributes the **unmodified official** Hew Viewer 1.5.2
+web bundle from the `hew-viewer-v1.5.2.zip` release asset:
+
+- `vendor/hew/viewer/hew-viewer.js`
+- `vendor/hew/viewer/hew-viewer.wasm`
+
+- Project / release / corresponding source: same Hew links as above (tag `v1.5.2`).
+- License: AGPL-3.0-only, together with the Hew Plugin API Exception where applicable.
+- Local copies: [`vendor/hew/viewer/LICENSE`](vendor/hew/viewer/LICENSE),
+  [`vendor/hew/viewer/LICENSE-EXCEPTION`](vendor/hew/viewer/LICENSE-EXCEPTION),
+  [`vendor/hew/viewer/README.txt`](vendor/hew/viewer/README.txt) and
+  [`vendor/hew/viewer/THIRD-PARTY-NOTICES.txt`](vendor/hew/viewer/THIRD-PARTY-NOTICES.txt).
+
+The files are served read-only from this plugin's host route to render local `.hew`
+documents; they are not bundled into `lib/client.js` and are not modified.
 
 ## Simplified Chinese overlay
 

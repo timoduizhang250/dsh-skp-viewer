@@ -1,5 +1,5 @@
 /**
- * dsh-skp-viewer host half.
+ * dsh-su-studio host half.
  *
  * The SKP parser/renderer runs entirely in the Web client bundle. The host
  * half adds the Hew integration: a tiny same-origin JSON API that starts the
@@ -7,12 +7,20 @@
  * injects the floating zh-CN overlay, and checks for, verifies, and installs
  * official Hew updates into that bundled copy.
  */
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHewService } from './lib/hew-host.js';
 
-export const name = 'dsh-skp-viewer';
+export const name = 'dsh-su-studio';
 export const inject = ['webServer'];
 
-const PREFIX = '/dsh-skp-viewer/hew';
+const PREFIX = '/dsh-su-studio/hew';
+const VIEWER_DIR = fileURLToPath(new URL('./vendor/hew/viewer/', import.meta.url));
+const VIEWER_ASSETS = new Map([
+  ['hew-viewer.js', 'text/javascript; charset=utf-8'],
+  ['hew-viewer.wasm', 'application/wasm'],
+]);
 
 function sendJson(res, status, value) {
   const body = JSON.stringify(value);
@@ -38,14 +46,44 @@ async function readJsonBody(req, limit = 64 * 1024) {
   }
 }
 
+/** Serve the unmodified official web viewer beside its wasm file. */
+async function serveViewerAsset(req, res) {
+  const pathname = String(req.url || '').split(/[?#]/, 1)[0];
+  const name = pathname.slice(`${PREFIX}/viewer/`.length);
+  const type = VIEWER_ASSETS.get(name);
+  if (!type) {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' });
+    res.end('Method not allowed');
+    return;
+  }
+  try {
+    const body = await readFile(path.join(VIEWER_DIR, name));
+    res.writeHead(200, {
+      'content-type': type,
+      'content-length': body.length,
+      'cache-control': 'public, max-age=3600',
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  } catch (err) {
+    res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(`Hew viewer asset unavailable: ${err?.message || String(err)}`);
+  }
+}
+
 export function apply(ctx) {
   const webServer = ctx.webServer ?? ctx.get?.('webServer') ?? ctx.get?.('webserver');
   if (!webServer || typeof webServer.register !== 'function') return;
-  const service = createHewService({ logger: ctx.logger?.('dsh-skp-viewer') ?? console });
+  const service = createHewService({ logger: ctx.logger?.('dsh-su-studio') ?? console });
 
   const allowed = (req, res) => {
-    if (req.headers['x-dsh-skp-viewer'] !== '1') {
-      sendJson(res, 403, { ok: false, code: 'forbidden', message: '缺少 dsh-skp-viewer 请求头。' });
+    if (req.headers['x-dsh-su-studio'] !== '1') {
+      sendJson(res, 403, { ok: false, code: 'forbidden', message: '缺少 dsh-su-studio 请求头。' });
       return false;
     }
     return true;
@@ -79,5 +117,6 @@ export function apply(ctx) {
 
   const disposeStatus = webServer.register({ kind: 'exact', path: `${PREFIX}/status`, auth: 'anonymous', handler: statusHandler });
   const disposeAction = webServer.register({ kind: 'exact', path: `${PREFIX}/action`, auth: 'anonymous', handler: actionHandler });
-  ctx.effect(() => () => { disposeAction(); disposeStatus(); }, 'dsh-skp-viewer: Hew host routes');
+  const disposeViewer = webServer.register({ kind: 'prefix', path: `${PREFIX}/viewer/`, auth: 'anonymous', handler: serveViewerAsset });
+  ctx.effect(() => () => { disposeViewer(); disposeAction(); disposeStatus(); }, 'dsh-su-studio: Hew host routes');
 }
