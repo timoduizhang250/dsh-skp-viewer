@@ -1,6 +1,6 @@
 {
   "name": "dsh-su-studio",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "license": "AGPL-3.0-only",
   "author": "timoduizhang250",
   "homepage": "https://github.com/timoduizhang250/dsh-su-studio#readme",
@@ -60,6 +60,7 @@
     "README.md",
     "CHANGELOG.md",
     "skills",
+    "scripts/hew-background-launcher",
     "docs/BENCHMARK.md",
     "docs/MAINTAINING.md"
   ],

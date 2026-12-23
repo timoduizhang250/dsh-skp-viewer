@@ -91,6 +91,25 @@
 
 > 插件目录需对当前用户可写，内置 Hew 更新才会成功写入 `vendor/hew/win-x64/`。
 
+### 让 DSH 自动在后台启动 Hew（Windows，可选）
+
+如果希望开始建模时不用手动打开 Hew 窗口，可以让 DSH 的 Hew MCP 连接器在加载或重连时自动拉起它，并隐藏 Hew 主窗口：
+
+1. 在源码目录运行安装脚本（需要 Windows 自带的 .NET Framework 4.x；脚本只写入当前用户的 `%USERPROFILE%\.dsh\hew-launcher\`，不会改动 Hew 或 DSH 的其他文件）：
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\hew-background-launcher\install.ps1
+   ```
+
+2. 在 DSH 的 MCP 连接器设置中把 Hew 连接（`custom-hew` / serverName `hew`）配置为：
+   - command：插件的 `vendor\hew\win-x64\hew-cli.exe`
+   - args：`mcp`、`--live`、`--launch`
+   - env：`HEW_APP=%USERPROFILE%\.dsh\hew-launcher\hew-background.exe`
+
+之后 DSH 启动（或重连 Hew 连接）时，如果本机还没有运行中的 Hew，`hew-cli --launch` 会调用该启动器；启动器启动插件自带的内置 Hew，并把它的主窗口隐藏。已有 Hew 实例时 `--launch` 直接复用现有实例，不会重复启动。`--launch` 是 DSH 连接器启动时触发，不是第一次调用建模工具时才触发；若 Hew 在会话中途被关闭并导致工具注销，请重连该连接器或重启 DSH。
+
+后台实例是原版 Hew，不带中文叠加层的调试端口，也没有托盘图标；需要可见界面时，先结束这个隐藏的 `hew.exe`，再从插件面板点击「启动 Hew（中文）」。该脚本仅适用于 Windows，并依赖内置 Hew 的 Tauri 窗口类名 `Tauri Window`；上游若改动窗口结构，需要同步调整启动器源码。
+
 ### 从源码运行
 
 要求 Node.js 20 或更新版本、npm；Windows x64 上使用 Hew 面板还需要 WebView2 Runtime（Windows 11 与多数 Windows 10 已自带）。

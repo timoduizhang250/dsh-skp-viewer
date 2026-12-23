@@ -2,6 +2,12 @@
 
 本项目遵循语义化版本；日期为发布/修订日期。
 
+## 0.5.1 — 2026-12-23
+
+### Added
+
+- **Windows 可选静默后台启动**：新增 `scripts/hew-background-launcher/`。`install.ps1` 使用系统自带的 .NET Framework C# 编译器生成本地启动器，启动插件内置的 Hew 后隐藏其 `Tauri Window` 主窗口；配合 DSH Hew MCP 连接器的 `mcp --live --launch` 与 `HEW_APP` 指向该启动器，DSH 加载/重连 Hew 连接时若没有运行中的实例，会在后台自动拉起 Hew，已有实例则直接复用，不再弹窗，也不影响 `hew-cli ... --live` 连接。README 已补充配置步骤与限制。
+
 ## 0.5.0 — 2026-12-21
 
 ### Changed
